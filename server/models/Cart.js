@@ -1,13 +1,6 @@
-// models/Cart.js
-
 import pool from "../config/db.js";
 
 const Cart = {
-
-  // ==========================================
-  // CREATE CART
-  // ==========================================
-
   async create(userId) {
     const query = `
       INSERT INTO carts (
@@ -22,11 +15,6 @@ const Cart = {
     return rows[0];
   },
 
-
-  // ==========================================
-  // FIND CART BY ID
-  // ==========================================
-
   async findById(id) {
     const query = `
       SELECT *
@@ -38,11 +26,6 @@ const Cart = {
 
     return rows[0] || null;
   },
-
-
-  // ==========================================
-  // FIND ACTIVE CART FOR USER
-  // ==========================================
 
   async findActiveByUserId(userId) {
     const query = `
@@ -59,11 +42,6 @@ const Cart = {
     return rows[0] || null;
   },
 
-
-  // ==========================================
-  // FIND ALL CARTS FOR USER
-  // ==========================================
-
   async findByUserId(userId) {
     const query = `
       SELECT *
@@ -72,15 +50,10 @@ const Cart = {
       ORDER BY created_at DESC
     `;
 
-    const { rows } = await pool.query(query);
+    const { rows } = await pool.query(query, [userId]);
 
     return rows;
   },
-
-
-  // ==========================================
-  // GET CART WITH ITEMS
-  // ==========================================
 
   async findWithItems(cartId) {
     const cartQuery = `
@@ -101,27 +74,20 @@ const Cart = {
     const itemsQuery = `
       SELECT
         ci.*,
-
         pv.name AS variant_name,
         pv.sku,
         pv.color,
         pv.material,
         pv.size,
-
         p.id AS product_id,
         p.name AS product_name,
         p.slug AS product_slug
-
       FROM cart_items ci
-
       JOIN product_variants pv
         ON pv.id = ci.product_variant_id
-
       JOIN products p
         ON p.id = pv.product_id
-
       WHERE ci.cart_id = $1
-
       ORDER BY ci.created_at ASC
     `;
 
@@ -136,18 +102,12 @@ const Cart = {
     };
   },
 
-
-  // ==========================================
-  // ADD ITEM TO CART
-  // ==========================================
-
   async addItem({
     cartId,
     productVariantId,
     quantity = 1,
     unitPrice
   }) {
-
     const query = `
       INSERT INTO cart_items (
         cart_id,
@@ -156,16 +116,13 @@ const Cart = {
         unit_price
       )
       VALUES ($1, $2, $3, $4)
-
       ON CONFLICT (
         cart_id,
         product_variant_id
       )
-
       DO UPDATE SET
         quantity = cart_items.quantity + EXCLUDED.quantity,
         updated_at = CURRENT_TIMESTAMP
-
       RETURNING *
     `;
 
@@ -184,11 +141,6 @@ const Cart = {
     return rows[0];
   },
 
-
-  // ==========================================
-  // FIND CART ITEM
-  // ==========================================
-
   async findItem(cartItemId) {
     const query = `
       SELECT *
@@ -204,22 +156,13 @@ const Cart = {
     return rows[0] || null;
   },
 
-
-  // ==========================================
-  // UPDATE ITEM QUANTITY
-  // ==========================================
-
   async updateItemQuantity(cartItemId, quantity) {
-
     const query = `
       UPDATE cart_items
-
       SET
         quantity = $1,
         updated_at = CURRENT_TIMESTAMP
-
       WHERE id = $2
-
       RETURNING *
     `;
 
@@ -231,13 +174,7 @@ const Cart = {
     return rows[0] || null;
   },
 
-
-  // ==========================================
-  // REMOVE ITEM
-  // ==========================================
-
   async removeItem(cartItemId) {
-
     const query = `
       DELETE FROM cart_items
       WHERE id = $1
@@ -252,13 +189,7 @@ const Cart = {
     return rows[0] || null;
   },
 
-
-  // ==========================================
-  // CLEAR CART
-  // ==========================================
-
   async clear(cartId) {
-
     const query = `
       DELETE FROM cart_items
       WHERE cart_id = $1
@@ -269,22 +200,13 @@ const Cart = {
     return true;
   },
 
-
-  // ==========================================
-  // UPDATE CART STATUS
-  // ==========================================
-
   async updateStatus(cartId, status) {
-
     const query = `
       UPDATE carts
-
       SET
         status = $1,
         updated_at = CURRENT_TIMESTAMP
-
       WHERE id = $2
-
       RETURNING *
     `;
 
@@ -296,13 +218,7 @@ const Cart = {
     return rows[0] || null;
   },
 
-
-  // ==========================================
-  // DELETE CART
-  // ==========================================
-
   async delete(cartId) {
-
     const query = `
       DELETE FROM carts
       WHERE id = $1
@@ -316,7 +232,6 @@ const Cart = {
 
     return rows[0] || null;
   }
-
 };
 
 export default Cart;

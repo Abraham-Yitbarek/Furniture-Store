@@ -1,3 +1,4 @@
+
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import ProductVariant from "../models/ProductVariant.js";
@@ -7,51 +8,133 @@ import Color from "../models/Color.js";
 import Product3DModel from "../models/Product3DModel.js";
 import Review from "../models/Review.js";
 
-// ============================================================
-// Helpers
-// ============================================================
-
 const getId = (value) => {
   const id = Number(value);
-
-  if (!Number.isInteger(id) || id <= 0) {
-    return null;
-  }
-
-  return id;
+  return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-const handleError = (res, error, message = "Server error") => {
-  console.error(message, error);
+const handleError = (res, error) => {
+  console.error("Catalog error:", error);
 
-  // PostgreSQL unique violation
   if (error.code === "23505") {
     return res.status(409).json({
       success: false,
-      message: "A record with this value already exists",
+      message: "A record with this value already exists.",
     });
   }
 
-  // PostgreSQL foreign key violation
   if (error.code === "23503") {
     return res.status(400).json({
       success: false,
-      message: "Referenced record does not exist",
+      message: "Related record does not exist or is still in use.",
+    });
+  }
+
+  if (error.code === "23514" || error.code === "22P02") {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid data provided.",
     });
   }
 
   return res.status(500).json({
     success: false,
-    message,
+    message: "Server error.",
   });
 };
 
+const getDimensions = (body) => {
+  if (body.dimensions && typeof body.dimensions === "object") {
+    return body.dimensions;
+  }
 
-// ============================================================
+  return {
+    width: body.width,
+    height: body.height,
+    depth: body.depth,
+    unit: body.dimension_unit ?? body.dimensionUnit ?? "cm",
+  };
+};
+
+const getProductData = (body) => ({
+  name: body.name,
+  slug: body.slug,
+  description: body.description,
+  categoryId: body.category_id ?? body.categoryId,
+  brand: body.brand,
+  material: body.material,
+  color: body.color,
+  dimensions: getDimensions(body),
+  images: body.images,
+  price: body.price,
+  discountPrice: body.discount_price ?? body.discountPrice,
+  countInStock: body.count_in_stock ?? body.countInStock,
+  rating: body.rating,
+  numReviews: body.num_reviews ?? body.numReviews,
+  isFeatured: body.is_featured ?? body.isFeatured,
+  tags: body.tags,
+});
+
+const getVariantData = (body) => ({
+  productId: body.product_id ?? body.productId,
+  sku: body.sku,
+  name: body.name,
+  color: body.color,
+  material: body.material,
+  size: body.size,
+  width: body.width,
+  height: body.height,
+  depth: body.depth,
+  dimensionUnit: body.dimension_unit ?? body.dimensionUnit,
+  price: body.price,
+  discountPrice: body.discount_price ?? body.discountPrice,
+  countInStock: body.count_in_stock ?? body.countInStock,
+  imageUrl: body.image_url ?? body.imageUrl,
+  isActive: body.is_active ?? body.isActive,
+});
+
+const getImageData = (body) => ({
+  productId: body.product_id ?? body.productId,
+  imageUrl: body.image_url ?? body.imageUrl,
+  altText: body.alt_text ?? body.altText,
+  imageType: body.image_type ?? body.imageType,
+  isPrimary: body.is_primary ?? body.isPrimary,
+  sortOrder: body.sort_order ?? body.sortOrder,
+  width: body.width,
+  height: body.height,
+  fileSize: body.file_size ?? body.fileSize,
+  mimeType: body.mime_type ?? body.mimeType,
+});
+
+const getMaterialData = (body) => ({
+  name: body.name,
+  slug: body.slug,
+  description: body.description,
+  imageUrl: body.image_url ?? body.imageUrl,
+  isActive: body.is_active ?? body.isActive,
+});
+
+const getColorData = (body) => ({
+  name: body.name,
+  slug: body.slug,
+  description: body.description,
+  hexCode: body.hex_code ?? body.hexCode,
+  isActive: body.is_active ?? body.isActive,
+});
+
+const get3DModelData = (body) => ({
+  productId: body.product_id ?? body.productId,
+  modelUrl: body.model_url ?? body.modelUrl,
+  modelFormat: body.model_format ?? body.modelFormat,
+  modelName: body.model_name ?? body.modelName,
+  thumbnailUrl: body.thumbnail_url ?? body.thumbnailUrl,
+  fileSize: body.file_size ?? body.fileSize,
+  isPrimary: body.is_primary ?? body.isPrimary,
+  isActive: body.is_active ?? body.isActive,
+});
+
 // PRODUCTS
-// ============================================================
 
-// GET /api/catalog/products
 export const getProducts = async (req, res) => {
   try {
     const products = await Product.findAll();
@@ -62,16 +145,10 @@ export const getProducts = async (req, res) => {
       products,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch products"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// GET /api/catalog/products/:id
 export const getProductById = async (req, res) => {
   try {
     const id = getId(req.params.id);
@@ -79,7 +156,7 @@ export const getProductById = async (req, res) => {
     if (!id) {
       return res.status(400).json({
         success: false,
-        message: "Invalid product ID",
+        message: "Invalid product ID.",
       });
     }
 
@@ -88,7 +165,7 @@ export const getProductById = async (req, res) => {
     if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found",
+        message: "Product not found.",
       });
     }
 
@@ -97,24 +174,18 @@ export const getProductById = async (req, res) => {
       product,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch product"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// GET /api/catalog/products/slug/:slug
 export const getProductBySlug = async (req, res) => {
   try {
-    const { slug } = req.params;
+    const slug = req.params.slug?.trim();
 
     if (!slug) {
       return res.status(400).json({
         success: false,
-        message: "Product slug is required",
+        message: "Product slug is required.",
       });
     }
 
@@ -123,7 +194,7 @@ export const getProductBySlug = async (req, res) => {
     if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found",
+        message: "Product not found.",
       });
     }
 
@@ -132,92 +203,50 @@ export const getProductBySlug = async (req, res) => {
       product,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch product"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/products
 export const createProduct = async (req, res) => {
   try {
-    const {
-      name,
-      slug,
-      description,
-      category_id,
-      brand,
-      material,
-      color,
-      width,
-      height,
-      depth,
-      dimension_unit,
-      images,
-      price,
-      discount_price,
-      count_in_stock,
-      rating,
-      num_reviews,
-      is_featured,
-      tags,
-    } = req.body;
+    const data = getProductData(req.body);
 
     if (
-      !name ||
-      !slug ||
-      !description ||
-      !category_id ||
-      price === undefined
+      !data.name?.trim() ||
+      !data.slug?.trim() ||
+      !data.description?.trim() ||
+      !getId(data.categoryId) ||
+      data.price === undefined ||
+      data.price === null ||
+      Number(data.price) < 0
     ) {
       return res.status(400).json({
         success: false,
-        message:
-          "Name, slug, description, category and price are required",
+        message: "Name, slug, description, valid category and price are required.",
       });
     }
 
-    const product = await Product.create({
-      name,
-      slug,
-      description,
-      category_id,
-      brand,
-      material,
-      color,
-      width,
-      height,
-      depth,
-      dimension_unit,
-      images,
-      price,
-      discount_price,
-      count_in_stock,
-      rating,
-      num_reviews,
-      is_featured,
-      tags,
-    });
+    const category = await Category.findById(getId(data.categoryId));
+
+    if (!category) {
+      return res.status(400).json({
+        success: false,
+        message: "Selected category does not exist.",
+      });
+    }
+
+    const product = await Product.create(data);
 
     return res.status(201).json({
       success: true,
-      message: "Product created successfully",
+      message: "Product created successfully.",
       product,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create product"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// PUT /api/catalog/products/:id
 export const updateProduct = async (req, res) => {
   try {
     const id = getId(req.params.id);
@@ -225,38 +254,46 @@ export const updateProduct = async (req, res) => {
     if (!id) {
       return res.status(400).json({
         success: false,
-        message: "Invalid product ID",
+        message: "Invalid product ID.",
       });
     }
 
-    const product = await Product.update(
-      id,
-      req.body
-    );
+    const existingProduct = await Product.findById(id);
 
-    if (!product) {
+    if (!existingProduct) {
       return res.status(404).json({
         success: false,
-        message: "Product not found",
+        message: "Product not found.",
       });
     }
+
+    const data = getProductData(req.body);
+
+    if (data.categoryId !== undefined) {
+      const categoryId = getId(data.categoryId);
+
+      if (!categoryId || !(await Category.findById(categoryId))) {
+        return res.status(400).json({
+          success: false,
+          message: "Selected category does not exist.",
+        });
+      }
+
+      data.categoryId = categoryId;
+    }
+
+    const product = await Product.update(id, data);
 
     return res.status(200).json({
       success: true,
-      message: "Product updated successfully",
+      message: "Product updated successfully.",
       product,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update product"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/products/:id
 export const deleteProduct = async (req, res) => {
   try {
     const id = getId(req.params.id);
@@ -264,39 +301,30 @@ export const deleteProduct = async (req, res) => {
     if (!id) {
       return res.status(400).json({
         success: false,
-        message: "Invalid product ID",
+        message: "Invalid product ID.",
       });
     }
 
-    const deletedProduct = await Product.delete(id);
+    const product = await Product.delete(id);
 
-    if (!deletedProduct) {
+    if (!product) {
       return res.status(404).json({
         success: false,
-        message: "Product not found",
+        message: "Product not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Product deleted successfully",
-      product: deletedProduct,
+      message: "Product deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete product"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// ============================================================
 // CATEGORIES
-// ============================================================
 
-// GET /api/catalog/categories
 export const getCategories = async (req, res) => {
   try {
     const categories = await Category.findAll();
@@ -307,16 +335,10 @@ export const getCategories = async (req, res) => {
       categories,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch categories"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// GET /api/catalog/categories/:id
 export const getCategoryById = async (req, res) => {
   try {
     const id = getId(req.params.id);
@@ -324,7 +346,7 @@ export const getCategoryById = async (req, res) => {
     if (!id) {
       return res.status(400).json({
         success: false,
-        message: "Invalid category ID",
+        message: "Invalid category ID.",
       });
     }
 
@@ -333,7 +355,7 @@ export const getCategoryById = async (req, res) => {
     if (!category) {
       return res.status(404).json({
         success: false,
-        message: "Category not found",
+        message: "Category not found.",
       });
     }
 
@@ -342,26 +364,27 @@ export const getCategoryById = async (req, res) => {
       category,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch category"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// GET /api/catalog/categories/slug/:slug
 export const getCategoryBySlug = async (req, res) => {
   try {
-    const { slug } = req.params;
+    const slug = req.params.slug?.trim();
+
+    if (!slug) {
+      return res.status(400).json({
+        success: false,
+        message: "Category slug is required.",
+      });
+    }
 
     const category = await Category.findBySlug(slug);
 
     if (!category) {
       return res.status(404).json({
         success: false,
-        message: "Category not found",
+        message: "Category not found.",
       });
     }
 
@@ -370,29 +393,18 @@ export const getCategoryBySlug = async (req, res) => {
       category,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch category"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/categories
 export const createCategory = async (req, res) => {
   try {
-    const {
-      name,
-      slug,
-      description,
-      image,
-    } = req.body;
+    const { name, slug, description, image } = req.body;
 
-    if (!name || !slug) {
+    if (!name?.trim() || !slug?.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Name and slug are required",
+        message: "Category name and slug are required.",
       });
     }
 
@@ -405,20 +417,14 @@ export const createCategory = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Category created successfully",
+      message: "Category created successfully.",
       category,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create category"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// PUT /api/catalog/categories/:id
 export const updateCategory = async (req, res) => {
   try {
     const id = getId(req.params.id);
@@ -426,38 +432,31 @@ export const updateCategory = async (req, res) => {
     if (!id) {
       return res.status(400).json({
         success: false,
-        message: "Invalid category ID",
+        message: "Invalid category ID.",
       });
     }
 
-    const category = await Category.update(
-      id,
-      req.body
-    );
+    const existing = await Category.findById(id);
 
-    if (!category) {
+    if (!existing) {
       return res.status(404).json({
         success: false,
-        message: "Category not found",
+        message: "Category not found.",
       });
     }
+
+    const category = await Category.update(id, req.body);
 
     return res.status(200).json({
       success: true,
-      message: "Category updated successfully",
+      message: "Category updated successfully.",
       category,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update category"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/categories/:id
 export const deleteCategory = async (req, res) => {
   try {
     const id = getId(req.params.id);
@@ -465,7 +464,7 @@ export const deleteCategory = async (req, res) => {
     if (!id) {
       return res.status(400).json({
         success: false,
-        message: "Invalid category ID",
+        message: "Invalid category ID.",
       });
     }
 
@@ -474,30 +473,21 @@ export const deleteCategory = async (req, res) => {
     if (!category) {
       return res.status(404).json({
         success: false,
-        message: "Category not found",
+        message: "Category not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Category deleted successfully",
-      category,
+      message: "Category deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete category"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// ============================================================
 // PRODUCT VARIANTS
-// ============================================================
 
-// GET /api/catalog/products/:productId/variants
 export const getProductVariants = async (req, res) => {
   try {
     const productId = getId(req.params.productId);
@@ -505,12 +495,11 @@ export const getProductVariants = async (req, res) => {
     if (!productId) {
       return res.status(400).json({
         success: false,
-        message: "Invalid product ID",
+        message: "Invalid product ID.",
       });
     }
 
-    const variants =
-      await ProductVariant.findByProductId(productId);
+    const variants = await ProductVariant.findByProductId(productId);
 
     return res.status(200).json({
       success: true,
@@ -518,27 +507,27 @@ export const getProductVariants = async (req, res) => {
       variants,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch product variants"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// GET /api/catalog/variants/:id
 export const getVariantById = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const variant =
-      await ProductVariant.findById(id);
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid variant ID.",
+      });
+    }
+
+    const variant = await ProductVariant.findById(id);
 
     if (!variant) {
       return res.status(404).json({
         success: false,
-        message: "Variant not found",
+        message: "Variant not found.",
       });
     }
 
@@ -547,124 +536,118 @@ export const getVariantById = async (req, res) => {
       variant,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch variant"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/products/:productId/variants
-export const createVariant = async (req, res) => {
+export const createProductVariant = async (req, res) => {
   try {
-    const productId =
-      getId(req.params.productId);
+    const productId = getId(req.params.productId);
+
+    if (!productId || !(await Product.findById(productId))) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    if (!req.body.sku?.trim() || req.body.price === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "Variant SKU and price are required.",
+      });
+    }
+
+    const variant = await ProductVariant.create({
+      ...getVariantData(req.body),
+      productId,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Variant created successfully.",
+      variant,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const updateProductVariant = async (req, res) => {
+  try {
+    const id = getId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid variant ID.",
+      });
+    }
+
+    const existing = await ProductVariant.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Variant not found.",
+      });
+    }
+
+    const variant = await ProductVariant.update(id, getVariantData(req.body));
+
+    return res.status(200).json({
+      success: true,
+      message: "Variant updated successfully.",
+      variant,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const deleteProductVariant = async (req, res) => {
+  try {
+    const id = getId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid variant ID.",
+      });
+    }
+
+    const variant = await ProductVariant.delete(id);
+
+    if (!variant) {
+      return res.status(404).json({
+        success: false,
+        message: "Variant not found.",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Variant deleted successfully.",
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+// PRODUCT IMAGES
+
+export const getProductImages = async (req, res) => {
+  try {
+    const productId = getId(req.params.productId);
 
     if (!productId) {
       return res.status(400).json({
         success: false,
-        message: "Invalid product ID",
+        message: "Invalid product ID.",
       });
     }
 
-    const variant =
-      await ProductVariant.create({
-        ...req.body,
-        product_id: productId,
-      });
-
-    return res.status(201).json({
-      success: true,
-      message: "Variant created successfully",
-      variant,
-    });
-  } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create variant"
-    );
-  }
-};
-
-
-// PUT /api/catalog/variants/:id
-export const updateVariant = async (req, res) => {
-  try {
-    const id = getId(req.params.id);
-
-    const variant =
-      await ProductVariant.update(
-        id,
-        req.body
-      );
-
-    if (!variant) {
-      return res.status(404).json({
-        success: false,
-        message: "Variant not found",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Variant updated successfully",
-      variant,
-    });
-  } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update variant"
-    );
-  }
-};
-
-
-// DELETE /api/catalog/variants/:id
-export const deleteVariant = async (req, res) => {
-  try {
-    const id = getId(req.params.id);
-
-    const variant =
-      await ProductVariant.delete(id);
-
-    if (!variant) {
-      return res.status(404).json({
-        success: false,
-        message: "Variant not found",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Variant deleted successfully",
-      variant,
-    });
-  } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete variant"
-    );
-  }
-};
-
-
-// ============================================================
-// PRODUCT IMAGES
-// ============================================================
-
-// GET /api/catalog/products/:productId/images
-export const getProductImages = async (req, res) => {
-  try {
-    const productId =
-      getId(req.params.productId);
-
-    const images =
-      await ProductImage.findByProductId(productId);
+    const images = await ProductImage.findByProductId(productId);
 
     return res.status(200).json({
       success: true,
@@ -672,110 +655,108 @@ export const getProductImages = async (req, res) => {
       images,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch product images"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/products/:productId/images
 export const createProductImage = async (req, res) => {
   try {
-    const productId =
-      getId(req.params.productId);
+    const productId = getId(req.params.productId);
 
-    const image =
-      await ProductImage.create({
-        ...req.body,
-        product_id: productId,
+    if (!productId || !(await Product.findById(productId))) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
       });
+    }
+
+    const imageData = getImageData(req.body);
+
+    if (!imageData.imageUrl?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Image URL is required.",
+      });
+    }
+
+    const image = await ProductImage.create({
+      ...imageData,
+      productId,
+    });
 
     return res.status(201).json({
       success: true,
-      message: "Product image added successfully",
+      message: "Product image created successfully.",
       image,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create product image"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// PUT /api/catalog/images/:id
 export const updateProductImage = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const image =
-      await ProductImage.update(
-        id,
-        req.body
-      );
-
-    if (!image) {
-      return res.status(404).json({
+    if (!id) {
+      return res.status(400).json({
         success: false,
-        message: "Product image not found",
+        message: "Invalid image ID.",
       });
     }
 
+    const existing = await ProductImage.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Image not found.",
+      });
+    }
+
+    const image = await ProductImage.update(id, getImageData(req.body));
+
     return res.status(200).json({
       success: true,
-      message: "Product image updated successfully",
+      message: "Product image updated successfully.",
       image,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update product image"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/images/:id
 export const deleteProductImage = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const image =
-      await ProductImage.delete(id);
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid image ID.",
+      });
+    }
+
+    const image = await ProductImage.delete(id);
 
     if (!image) {
       return res.status(404).json({
         success: false,
-        message: "Product image not found",
+        message: "Image not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Product image deleted successfully",
-      image,
+      message: "Product image deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete product image"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// ============================================================
 // MATERIALS
-// ============================================================
 
-// GET /api/catalog/materials
 export const getMaterials = async (req, res) => {
   try {
     const materials = await Material.findAll();
@@ -786,104 +767,125 @@ export const getMaterials = async (req, res) => {
       materials,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch materials"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/materials
-export const createMaterial = async (req, res) => {
+export const getMaterialById = async (req, res) => {
   try {
-    const material =
-      await Material.create(req.body);
+    const id = getId(req.params.id);
 
-    return res.status(201).json({
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid material ID.",
+      });
+    }
+
+    const material = await Material.findById(id);
+
+    if (!material) {
+      return res.status(404).json({
+        success: false,
+        message: "Material not found.",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: "Material created successfully",
       material,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create material"
-    );
+    return handleError(res, error);
   }
 };
 
+export const createMaterial = async (req, res) => {
+  try {
+    const data = getMaterialData(req.body);
 
-// PUT /api/catalog/materials/:id
+    if (!data.name?.trim() || !data.slug?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Material name and slug are required.",
+      });
+    }
+
+    const material = await Material.create(data);
+
+    return res.status(201).json({
+      success: true,
+      message: "Material created successfully.",
+      material,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 export const updateMaterial = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const material =
-      await Material.update(
-        id,
-        req.body
-      );
-
-    if (!material) {
-      return res.status(404).json({
+    if (!id) {
+      return res.status(400).json({
         success: false,
-        message: "Material not found",
+        message: "Invalid material ID.",
       });
     }
 
+    const existing = await Material.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Material not found.",
+      });
+    }
+
+    const material = await Material.update(id, getMaterialData(req.body));
+
     return res.status(200).json({
       success: true,
-      message: "Material updated successfully",
+      message: "Material updated successfully.",
       material,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update material"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/materials/:id
 export const deleteMaterial = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const material =
-      await Material.delete(id);
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid material ID.",
+      });
+    }
+
+    const material = await Material.delete(id);
 
     if (!material) {
       return res.status(404).json({
         success: false,
-        message: "Material not found",
+        message: "Material not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Material deleted successfully",
-      material,
+      message: "Material deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete material"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// ============================================================
 // COLORS
-// ============================================================
 
-// GET /api/catalog/colors
 export const getColors = async (req, res) => {
   try {
     const colors = await Color.findAll();
@@ -894,113 +896,137 @@ export const getColors = async (req, res) => {
       colors,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch colors"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/colors
-export const createColor = async (req, res) => {
+export const getColorById = async (req, res) => {
   try {
-    const color =
-      await Color.create(req.body);
+    const id = getId(req.params.id);
 
-    return res.status(201).json({
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid color ID.",
+      });
+    }
+
+    const color = await Color.findById(id);
+
+    if (!color) {
+      return res.status(404).json({
+        success: false,
+        message: "Color not found.",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: "Color created successfully",
       color,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create color"
-    );
+    return handleError(res, error);
   }
 };
 
+export const createColor = async (req, res) => {
+  try {
+    const data = getColorData(req.body);
 
-// PUT /api/catalog/colors/:id
+    if (!data.name?.trim() || !data.slug?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Color name and slug are required.",
+      });
+    }
+
+    const color = await Color.create(data);
+
+    return res.status(201).json({
+      success: true,
+      message: "Color created successfully.",
+      color,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 export const updateColor = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const color =
-      await Color.update(
-        id,
-        req.body
-      );
-
-    if (!color) {
-      return res.status(404).json({
+    if (!id) {
+      return res.status(400).json({
         success: false,
-        message: "Color not found",
+        message: "Invalid color ID.",
       });
     }
 
+    const existing = await Color.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Color not found.",
+      });
+    }
+
+    const color = await Color.update(id, getColorData(req.body));
+
     return res.status(200).json({
       success: true,
-      message: "Color updated successfully",
+      message: "Color updated successfully.",
       color,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update color"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/colors/:id
 export const deleteColor = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const color =
-      await Color.delete(id);
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid color ID.",
+      });
+    }
+
+    const color = await Color.delete(id);
 
     if (!color) {
       return res.status(404).json({
         success: false,
-        message: "Color not found",
+        message: "Color not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "Color deleted successfully",
-      color,
+      message: "Color deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete color"
-    );
+    return handleError(res, error);
   }
 };
 
+// 3D MODELS
 
-// ============================================================
-// PRODUCT 3D MODELS
-// ============================================================
-
-// GET /api/catalog/products/:productId/3d-models
 export const getProduct3DModels = async (req, res) => {
   try {
-    const productId =
-      getId(req.params.productId);
+    const productId = getId(req.params.productId);
 
-    const models =
-      await Product3DModel.findByProductId(
-        productId
-      );
+    if (!productId) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID.",
+      });
+    }
+
+    const models = await Product3DModel.findByProductId(productId);
 
     return res.status(200).json({
       success: true,
@@ -1008,117 +1034,149 @@ export const getProduct3DModels = async (req, res) => {
       models,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch 3D models"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/products/:productId/3d-models
-export const createProduct3DModel = async (req, res) => {
+export const getProduct3DModelById = async (req, res) => {
   try {
-    const productId =
-      getId(req.params.productId);
+    const id = getId(req.params.id);
 
-    const model =
-      await Product3DModel.create({
-        ...req.body,
-        product_id: productId,
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid 3D model ID.",
       });
+    }
 
-    return res.status(201).json({
+    const model = await Product3DModel.findById(id);
+
+    if (!model) {
+      return res.status(404).json({
+        success: false,
+        message: "3D model not found.",
+      });
+    }
+
+    return res.status(200).json({
       success: true,
-      message: "3D model created successfully",
       model,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create 3D model"
-    );
+    return handleError(res, error);
   }
 };
 
+export const createProduct3DModel = async (req, res) => {
+  try {
+    const productId = getId(req.params.productId);
 
-// PUT /api/catalog/3d-models/:id
+    if (!productId || !(await Product.findById(productId))) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    const data = get3DModelData(req.body);
+
+    if (!data.modelUrl?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "3D model URL is required.",
+      });
+    }
+
+    const model = await Product3DModel.create({
+      ...data,
+      productId,
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "3D model created successfully.",
+      model,
+    });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 export const updateProduct3DModel = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const model =
-      await Product3DModel.update(
-        id,
-        req.body
-      );
-
-    if (!model) {
-      return res.status(404).json({
+    if (!id) {
+      return res.status(400).json({
         success: false,
-        message: "3D model not found",
+        message: "Invalid 3D model ID.",
       });
     }
 
+    const existing = await Product3DModel.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "3D model not found.",
+      });
+    }
+
+    const model = await Product3DModel.update(id, get3DModelData(req.body));
+
     return res.status(200).json({
       success: true,
-      message: "3D model updated successfully",
+      message: "3D model updated successfully.",
       model,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update 3D model"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/3d-models/:id
 export const deleteProduct3DModel = async (req, res) => {
   try {
     const id = getId(req.params.id);
 
-    const model =
-      await Product3DModel.delete(id);
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid 3D model ID.",
+      });
+    }
+
+    const model = await Product3DModel.delete(id);
 
     if (!model) {
       return res.status(404).json({
         success: false,
-        message: "3D model not found",
+        message: "3D model not found.",
       });
     }
 
     return res.status(200).json({
       success: true,
-      message: "3D model deleted successfully",
-      model,
+      message: "3D model deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete 3D model"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// ============================================================
 // REVIEWS
-// ============================================================
 
-// GET /api/catalog/products/:productId/reviews
 export const getProductReviews = async (req, res) => {
   try {
-    const productId =
-      getId(req.params.productId);
+    const productId = getId(req.params.productId);
 
-    const reviews =
-      await Review.findByProductId(productId);
+    if (!productId) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid product ID.",
+      });
+    }
+
+    const reviews = await Review.findByProductId(productId);
 
     return res.status(200).json({
       success: true,
@@ -1126,137 +1184,165 @@ export const getProductReviews = async (req, res) => {
       reviews,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to fetch reviews"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// POST /api/catalog/products/:productId/reviews
 export const createReview = async (req, res) => {
   try {
-    const productId =
-      getId(req.params.productId);
+    const productId = getId(req.params.productId);
+    const userId = getId(req.user?.id);
 
-    if (!req.user) {
+    if (!productId || !(await Product.findById(productId))) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    if (!userId) {
       return res.status(401).json({
         success: false,
-        message: "Authentication required",
+        message: "Authentication required.",
       });
     }
 
-    const {
-      rating,
-      comment,
-    } = req.body;
+    const { rating, comment } = req.body;
 
     if (
-      rating === undefined ||
-      !comment
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Rating and comment are required",
-      });
-    }
-
-    if (
+      !Number.isInteger(Number(rating)) ||
       Number(rating) < 1 ||
-      Number(rating) > 5
+      Number(rating) > 5 ||
+      !comment?.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message:
-          "Rating must be between 1 and 5",
+        message: "A rating between 1 and 5 and a comment are required.",
       });
     }
 
-    const review =
-      await Review.create({
-        product_id: productId,
-        user_id: req.user.id,
-        name: req.user.name,
-        rating: Number(rating),
-        comment: comment.trim(),
+    const existingReview = await Review.findByProductAndUser(
+      productId,
+      userId
+    );
+
+    if (existingReview) {
+      return res.status(409).json({
+        success: false,
+        message: "You have already reviewed this product.",
       });
+    }
+
+    const review = await Review.create({
+      productId,
+      userId,
+      name: req.user.name,
+      rating: Number(rating),
+      comment: comment.trim(),
+    });
 
     return res.status(201).json({
       success: true,
-      message: "Review created successfully",
+      message: "Review created successfully.",
       review,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to create review"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// PUT /api/catalog/reviews/:id
 export const updateReview = async (req, res) => {
   try {
     const id = getId(req.params.id);
+    const userId = getId(req.user?.id);
 
-    const review =
-      await Review.update(
-        id,
-        req.body
-      );
-
-    if (!review) {
-      return res.status(404).json({
+    if (!id) {
+      return res.status(400).json({
         success: false,
-        message: "Review not found",
+        message: "Invalid review ID.",
       });
     }
 
+    const existing = await Review.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Review not found.",
+      });
+    }
+
+    if (!userId || existing.user_id !== userId) {
+      return res.status(403).json({
+        success: false,
+        message: "You cannot update this review.",
+      });
+    }
+
+    const { rating, comment } = req.body;
+
+    if (
+      rating !== undefined &&
+      (!Number.isInteger(Number(rating)) ||
+        Number(rating) < 1 ||
+        Number(rating) > 5)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Rating must be between 1 and 5.",
+      });
+    }
+
+    const review = await Review.update(id, {
+      rating: rating === undefined ? undefined : Number(rating),
+      comment: comment?.trim(),
+    });
+
     return res.status(200).json({
       success: true,
-      message: "Review updated successfully",
+      message: "Review updated successfully.",
       review,
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to update review"
-    );
+    return handleError(res, error);
   }
 };
 
-
-// DELETE /api/catalog/reviews/:id
 export const deleteReview = async (req, res) => {
   try {
     const id = getId(req.params.id);
+    const userId = getId(req.user?.id);
 
-    const review =
-      await Review.delete(id);
-
-    if (!review) {
-      return res.status(404).json({
+    if (!id) {
+      return res.status(400).json({
         success: false,
-        message: "Review not found",
+        message: "Invalid review ID.",
       });
     }
 
+    const existing = await Review.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Review not found.",
+      });
+    }
+
+    if (!userId || existing.user_id !== userId) {
+      return res.status(403).json({
+        success: false,
+        message: "You cannot delete this review.",
+      });
+    }
+
+    await Review.delete(id);
+
     return res.status(200).json({
       success: true,
-      message: "Review deleted successfully",
-      review,
+      message: "Review deleted successfully.",
     });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to delete review"
-    );
+    return handleError(res, error);
   }
 };

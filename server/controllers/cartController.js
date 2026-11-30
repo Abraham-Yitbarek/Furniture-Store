@@ -1,20 +1,13 @@
 import Cart from "../models/Cart.js";
 
-// ============================================================
-// Get the logged-in user's active cart
-// GET /api/cart
-// ============================================================
 export const getCart = async (req, res) => {
   try {
     const userId = req.user.id;
 
     let cart = await Cart.findActiveByUserId(userId);
 
-    // Create an active cart if the user doesn't have one
     if (!cart) {
-      cart = await Cart.create({
-        userId,
-      });
+      cart = await Cart.create(userId);
     }
 
     const cartWithItems = await Cart.findWithItems(cart.id);
@@ -33,11 +26,6 @@ export const getCart = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Get all carts belonging to the logged-in user
-// GET /api/cart/all
-// ============================================================
 export const getUserCarts = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -59,11 +47,6 @@ export const getUserCarts = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Get a specific cart
-// GET /api/cart/:id
-// ============================================================
 export const getCartById = async (req, res) => {
   try {
     const cartId = Number(req.params.id);
@@ -84,7 +67,6 @@ export const getCartById = async (req, res) => {
       });
     }
 
-    // Users can only access their own carts
     if (Number(cart.user_id) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
@@ -108,19 +90,11 @@ export const getCartById = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Create a new cart
-// POST /api/cart
-// ============================================================
 export const createCart = async (req, res) => {
   try {
     const userId = req.user.id;
 
-    const cart = await Cart.create({
-      userId,
-      status: "active",
-    });
+    const cart = await Cart.create(userId);
 
     return res.status(201).json({
       success: true,
@@ -137,11 +111,6 @@ export const createCart = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Add an item to cart
-// POST /api/cart/items
-// ============================================================
 export const addToCart = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -152,9 +121,6 @@ export const addToCart = async (req, res) => {
       unit_price,
     } = req.body;
 
-    // --------------------------------------------------------
-    // Validation
-    // --------------------------------------------------------
     if (!product_variant_id) {
       return res.status(400).json({
         success: false,
@@ -169,32 +135,19 @@ export const addToCart = async (req, res) => {
       });
     }
 
-    if (
-      unit_price === undefined ||
-      Number(unit_price) < 0
-    ) {
+    if (unit_price === undefined || Number(unit_price) < 0) {
       return res.status(400).json({
         success: false,
         message: "Valid unit price is required",
       });
     }
 
-    // --------------------------------------------------------
-    // Find active cart
-    // --------------------------------------------------------
     let cart = await Cart.findActiveByUserId(userId);
 
-    // Create cart if it doesn't exist
     if (!cart) {
-      cart = await Cart.create({
-        userId,
-        status: "active",
-      });
+      cart = await Cart.create(userId);
     }
 
-    // --------------------------------------------------------
-    // Add item
-    // --------------------------------------------------------
     const item = await Cart.addItem({
       cartId: cart.id,
       productVariantId: Number(product_variant_id),
@@ -202,9 +155,7 @@ export const addToCart = async (req, res) => {
       unitPrice: Number(unit_price),
     });
 
-    const updatedCart = await Cart.findWithItems(
-      cart.id
-    );
+    const updatedCart = await Cart.findWithItems(cart.id);
 
     return res.status(201).json({
       success: true,
@@ -229,11 +180,6 @@ export const addToCart = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Get a specific cart item
-// GET /api/cart/items/:itemId
-// ============================================================
 export const getCartItem = async (req, res) => {
   try {
     const itemId = Number(req.params.itemId);
@@ -254,7 +200,6 @@ export const getCartItem = async (req, res) => {
       });
     }
 
-    // Make sure the item belongs to the logged-in user
     const cart = await Cart.findById(item.cart_id);
 
     if (
@@ -281,11 +226,6 @@ export const getCartItem = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Update cart item quantity
-// PUT /api/cart/items/:itemId
-// ============================================================
 export const updateCartItem = async (req, res) => {
   try {
     const itemId = Number(req.params.itemId);
@@ -308,7 +248,6 @@ export const updateCartItem = async (req, res) => {
       });
     }
 
-    // Find item
     const existingItem = await Cart.findItem(itemId);
 
     if (!existingItem) {
@@ -318,10 +257,7 @@ export const updateCartItem = async (req, res) => {
       });
     }
 
-    // Check ownership
-    const cart = await Cart.findById(
-      existingItem.cart_id
-    );
+    const cart = await Cart.findById(existingItem.cart_id);
 
     if (
       !cart ||
@@ -338,9 +274,7 @@ export const updateCartItem = async (req, res) => {
       Number(quantity)
     );
 
-    const updatedCart = await Cart.findWithItems(
-      cart.id
-    );
+    const updatedCart = await Cart.findWithItems(cart.id);
 
     return res.status(200).json({
       success: true,
@@ -358,11 +292,6 @@ export const updateCartItem = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Remove item from cart
-// DELETE /api/cart/items/:itemId
-// ============================================================
 export const removeFromCart = async (req, res) => {
   try {
     const itemId = Number(req.params.itemId);
@@ -383,10 +312,7 @@ export const removeFromCart = async (req, res) => {
       });
     }
 
-    // Check ownership
-    const cart = await Cart.findById(
-      existingItem.cart_id
-    );
+    const cart = await Cart.findById(existingItem.cart_id);
 
     if (
       !cart ||
@@ -400,9 +326,7 @@ export const removeFromCart = async (req, res) => {
 
     await Cart.removeItem(itemId);
 
-    const updatedCart = await Cart.findWithItems(
-      cart.id
-    );
+    const updatedCart = await Cart.findWithItems(cart.id);
 
     return res.status(200).json({
       success: true,
@@ -419,11 +343,6 @@ export const removeFromCart = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Clear cart
-// DELETE /api/cart/clear
-// ============================================================
 export const clearCart = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -439,9 +358,7 @@ export const clearCart = async (req, res) => {
 
     await Cart.clear(cart.id);
 
-    const updatedCart = await Cart.findWithItems(
-      cart.id
-    );
+    const updatedCart = await Cart.findWithItems(cart.id);
 
     return res.status(200).json({
       success: true,
@@ -458,11 +375,6 @@ export const clearCart = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Update cart status
-// PUT /api/cart/:id/status
-// ============================================================
 export const updateCartStatus = async (req, res) => {
   try {
     const cartId = Number(req.params.id);
@@ -520,11 +432,6 @@ export const updateCartStatus = async (req, res) => {
   }
 };
 
-
-// ============================================================
-// Delete cart
-// DELETE /api/cart/:id
-// ============================================================
 export const deleteCart = async (req, res) => {
   try {
     const cartId = Number(req.params.id);
