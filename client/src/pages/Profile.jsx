@@ -328,8 +328,8 @@ const Profile = () => {
       setSuccess("");
 
       await changePassword({
-        current_password: passwordForm.currentPassword,
-        new_password: passwordForm.newPassword,
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
       });
 
       setPasswordForm({
