@@ -27,9 +27,7 @@ import AdminRoute from "./components/AdminRoute.jsx";
 const App = () => {
   return (
     <Routes>
-      {/* ================================================================
-          STORE
-          ================================================================= */}
+      {/* STORE */}
 
       <Route element={<StoreLayout />}>
         {/* Public pages */}
@@ -56,10 +54,7 @@ const App = () => {
 
         <Route path="/wishlist" element={<Wishlist />} />
 
-        {/* ============================================================
-            AUTHENTICATED CUSTOMER PAGES
-            ============================================================= */}
-
+        {/* Authenticated customer pages */}
         <Route element={<PrivateRoute />}>
           <Route
             path="/checkout"
@@ -82,22 +77,19 @@ const App = () => {
           />
         </Route>
 
-        {/* ============================================================
-            404
-            ============================================================= */}
-
+        {/* Store 404 */}
         <Route
           path="*"
           element={<NotFound />}
         />
       </Route>
 
-      {/* ================================================================
-          ADMIN PANEL
-          ================================================================= */}
+      {/* ADMIN PANEL */}
 
       <Route element={<AdminRoute />}>
         <Route element={<AdminLayout />}>
+
+          {/* Dashboard */}
           <Route
             path="/admin"
             element={
@@ -105,6 +97,7 @@ const App = () => {
                 <h1 className="text-2xl font-semibold">
                   Admin Dashboard
                 </h1>
+
                 <p className="mt-2 text-[#66736B]">
                   Manage your Fernwood Furniture store.
                 </p>
@@ -112,6 +105,7 @@ const App = () => {
             }
           />
 
+          {/* Products */}
           <Route
             path="/admin/products"
             element={
@@ -119,6 +113,7 @@ const App = () => {
                 <h1 className="text-2xl font-semibold">
                   Products
                 </h1>
+
                 <p className="mt-2 text-[#66736B]">
                   Manage your products.
                 </p>
@@ -126,6 +121,71 @@ const App = () => {
             }
           />
 
+          {/* Categories */}
+          <Route
+            path="/admin/categories"
+            element={
+              <div>
+                <h1 className="text-2xl font-semibold">
+                  Categories
+                </h1>
+
+                <p className="mt-2 text-[#66736B]">
+                  Manage your product categories.
+                </p>
+              </div>
+            }
+          />
+
+          {/* Inventory */}
+          <Route
+            path="/admin/inventory"
+            element={
+              <div>
+                <h1 className="text-2xl font-semibold">
+                  Inventory
+                </h1>
+
+                <p className="mt-2 text-[#66736B]">
+                  Manage product inventory and stock.
+                </p>
+              </div>
+            }
+          />
+
+          {/* Reviews */}
+          <Route
+            path="/admin/reviews"
+            element={
+              <div>
+                <h1 className="text-2xl font-semibold">
+                  Reviews
+                </h1>
+
+                <p className="mt-2 text-[#66736B]">
+                  Manage customer product reviews.
+                </p>
+              </div>
+            }
+          />
+
+          {/* 3D Models */}
+          <Route
+            path="/admin/3d-models"
+            element={
+              <div>
+                <h1 className="text-2xl font-semibold">
+                  3D Models
+                </h1>
+
+                <p className="mt-2 text-[#66736B]">
+                  Manage product 3D models.
+                </p>
+              </div>
+            }
+          />
+
+          {/* Orders */}
           <Route
             path="/admin/orders"
             element={
@@ -133,12 +193,14 @@ const App = () => {
                 <h1 className="text-2xl font-semibold">
                   Orders
                 </h1>
+
                 <p className="mt-2 text-[#66736B]">
                   Manage customer orders.
                 </p>
               </div>
             }
           />
+
         </Route>
       </Route>
     </Routes>
