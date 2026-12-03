@@ -4,6 +4,7 @@ import express from "express";
 
 import {
   getOrders,
+  getAdminOrders,
   getOrderById,
   createOrder,
   updateOrderStatus,
@@ -28,6 +29,8 @@ const router = express.Router();
 router.get("/", protect, getOrders);
 
 router.post("/", protect, createOrder);
+
+router.get("/admin", protect, admin, getAdminOrders);
 
 router.get("/:id", protect, getOrderById);
 

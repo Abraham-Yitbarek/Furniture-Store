@@ -3,9 +3,10 @@ import asyncHandler from "express-async-handler";
 
 import User from "../models/User.js";
 import Address from "../models/Address.js";
+import Order from "../models/Order.js";
 
 // ============================================================
-// Helpers
+// HELPERS
 // ============================================================
 
 const getId = (value) => {
@@ -21,7 +22,6 @@ const handleError = (
 ) => {
   console.error(error);
 
-  // PostgreSQL foreign-key violation
   if (error.code === "23503") {
     return res.status(400).json({
       success: false,
@@ -29,7 +29,6 @@ const handleError = (
     });
   }
 
-  // PostgreSQL unique violation
   if (error.code === "23505") {
     return res.status(409).json({
       success: false,
@@ -47,7 +46,6 @@ const handleError = (
 // CUSTOMER PROFILE
 // ============================================================
 
-// @desc    Get customer profile
 // @route   GET /api/customer/profile
 // @access  Private
 
@@ -77,7 +75,6 @@ export const getCustomerProfile = asyncHandler(
   }
 );
 
-// @desc    Update customer profile
 // @route   PUT /api/customer/profile
 // @access  Private
 
@@ -91,7 +88,6 @@ export const updateCustomerProfile = asyncHandler(
       profile_picture,
     } = req.body;
 
-    // Validate required fields
     if (
       !first_name?.trim() ||
       !last_name?.trim() ||
@@ -104,7 +100,6 @@ export const updateCustomerProfile = asyncHandler(
       });
     }
 
-    // Validate email
     const emailRegex = /^\S+@\S+\.\S+$/;
 
     if (!emailRegex.test(email.trim())) {
@@ -128,11 +123,7 @@ export const updateCustomerProfile = asyncHandler(
         first_name: first_name.trim(),
         last_name: last_name.trim(),
         email: email.trim().toLowerCase(),
-
-        // Phone is optional.
         phone: phone?.trim() || null,
-
-        // Only update the picture when provided.
         ...(profile_picture !== undefined && {
           profile_picture,
         }),
@@ -154,10 +145,9 @@ export const updateCustomerProfile = asyncHandler(
 );
 
 // ============================================================
-// ADDRESSES
+// CUSTOMER ADDRESSES
 // ============================================================
 
-// @desc    Get customer's addresses
 // @route   GET /api/customer/addresses
 // @access  Private
 
@@ -182,7 +172,6 @@ export const getAddresses = asyncHandler(
   }
 );
 
-// @desc    Get address by ID
 // @route   GET /api/customer/addresses/:id
 // @access  Private
 
@@ -228,7 +217,6 @@ export const getAddressById = asyncHandler(
   }
 );
 
-// @desc    Create customer address
 // @route   POST /api/customer/addresses
 // @access  Private
 
@@ -282,7 +270,6 @@ export const createAddress = asyncHandler(
   }
 );
 
-// @desc    Update customer address
 // @route   PUT /api/customer/addresses/:id
 // @access  Private
 
@@ -333,7 +320,6 @@ export const updateAddress = asyncHandler(
   }
 );
 
-// @desc    Delete customer address
 // @route   DELETE /api/customer/addresses/:id
 // @access  Private
 
@@ -381,7 +367,6 @@ export const deleteAddress = asyncHandler(
   }
 );
 
-// @desc    Set address as default
 // @route   PUT /api/customer/addresses/:id/default
 // @access  Private
 
@@ -432,6 +417,119 @@ export const setDefaultAddress = asyncHandler(
   }
 );
 
+// ============================================================
+// ADMIN CUSTOMER MANAGEMENT
+// ============================================================
+
+// @desc    Get all customers
+// @route   GET /api/admin/customers
+// @access  Admin
+
+export const getAdminCustomers = asyncHandler(
+  async (req, res) => {
+    try {
+      const customers = await User.findAllCustomers();
+
+      return res.status(200).json({
+        success: true,
+        count: customers.length,
+        customers,
+      });
+    } catch (error) {
+      return handleError(
+        res,
+        error,
+        "Failed to fetch customers"
+      );
+    }
+  }
+);
+
+// @desc    Get customer details
+// @route   GET /api/admin/customers/:id
+// @access  Admin
+
+export const getAdminCustomerById = asyncHandler(
+  async (req, res) => {
+    const id = getId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid customer ID",
+      });
+    }
+
+    try {
+      const customer = await User.findById(id);
+
+      if (!customer || customer.is_admin) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer not found",
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        customer,
+      });
+    } catch (error) {
+      return handleError(
+        res,
+        error,
+        "Failed to fetch customer details"
+      );
+    }
+  }
+);
+
+// @desc    Get customer's order history
+// @route   GET /api/admin/customers/:id/orders
+// @access  Admin
+
+export const getAdminCustomerOrders = asyncHandler(
+  async (req, res) => {
+    const id = getId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid customer ID",
+      });
+    }
+
+    try {
+      const customer = await User.findById(id);
+
+      if (!customer || customer.is_admin) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer not found",
+        });
+      }
+
+      const orders = await Order.findByUser(id);
+
+      return res.status(200).json({
+        success: true,
+        count: orders.length,
+        orders,
+      });
+    } catch (error) {
+      return handleError(
+        res,
+        error,
+        "Failed to fetch customer orders"
+      );
+    }
+  }
+);
+
+// ============================================================
+// EXPORTS
+// ============================================================
+
 export default {
   getCustomerProfile,
   updateCustomerProfile,
@@ -441,4 +539,7 @@ export default {
   updateAddress,
   deleteAddress,
   setDefaultAddress,
+  getAdminCustomers,
+  getAdminCustomerById,
+  getAdminCustomerOrders,
 };

@@ -1,3 +1,4 @@
+
 import pool from "../config/db.js";
 
 const Product = {
@@ -7,7 +8,7 @@ const Product = {
   async create({
     name,
     slug,
-    description,
+    description = "",
     categoryId,
     brand = "",
     material = "",
@@ -42,12 +43,14 @@ const Product = {
         rating,
         num_reviews,
         is_featured,
-        tags
+        tags,
+        is_deleted,
+        deleted_at
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8, $9,
         $10, $11, $12, $13, $14, $15, $16, $17,
-        $18, $19
+        $18, $19, FALSE, NULL
       )
       RETURNING *
     `;
@@ -55,7 +58,7 @@ const Product = {
     const values = [
       name.trim(),
       slug.toLowerCase().trim(),
-      description,
+      description ?? "",
       categoryId,
       brand,
       material,
@@ -80,12 +83,13 @@ const Product = {
   },
 
   // ============================================================
-  // Get all products
+  // Get all active products
   // ============================================================
   async findAll() {
     const query = `
       SELECT *
       FROM products
+      WHERE is_deleted = FALSE
       ORDER BY created_at DESC
     `;
 
@@ -95,13 +99,14 @@ const Product = {
   },
 
   // ============================================================
-  // Find product by ID
+  // Find active product by ID
   // ============================================================
   async findById(id) {
     const query = `
       SELECT *
       FROM products
       WHERE id = $1
+        AND is_deleted = FALSE
     `;
 
     const { rows } = await pool.query(query, [id]);
@@ -110,13 +115,14 @@ const Product = {
   },
 
   // ============================================================
-  // Find product by slug
+  // Find active product by slug
   // ============================================================
   async findBySlug(slug) {
     const query = `
       SELECT *
       FROM products
       WHERE slug = $1
+        AND is_deleted = FALSE
     `;
 
     const { rows } = await pool.query(query, [
@@ -134,6 +140,7 @@ const Product = {
       SELECT *
       FROM products
       WHERE category_id = $1
+        AND is_deleted = FALSE
       ORDER BY created_at DESC
     `;
 
@@ -150,6 +157,7 @@ const Product = {
       SELECT *
       FROM products
       WHERE is_featured = TRUE
+        AND is_deleted = FALSE
       ORDER BY created_at DESC
     `;
 
@@ -159,19 +167,21 @@ const Product = {
   },
 
   // ============================================================
-  // Search
+  // Search active products
   // ============================================================
   async search(searchTerm) {
     const query = `
       SELECT *
       FROM products
-      WHERE
-        name ILIKE $1
-        OR description ILIKE $1
-        OR EXISTS (
-          SELECT 1
-          FROM unnest(tags) AS tag
-          WHERE tag ILIKE $1
+      WHERE is_deleted = FALSE
+        AND (
+          name ILIKE $1
+          OR description ILIKE $1
+          OR EXISTS (
+            SELECT 1
+            FROM unnest(tags) AS tag
+            WHERE tag ILIKE $1
+          )
         )
       ORDER BY created_at DESC
     `;
@@ -187,74 +197,117 @@ const Product = {
   // Update product
   // ============================================================
   async update(id, data) {
-    const {
-      name,
-      slug,
-      description,
-      categoryId,
-      brand,
-      material,
-      color,
-      dimensions = {},
-      images,
-      price,
-      discountPrice,
-      countInStock,
-      rating,
-      numReviews,
-      isFeatured,
-      tags,
-    } = data;
+    const fields = [];
+    const values = [];
+
+    const addField = (column, value) => {
+      values.push(value);
+      fields.push(`${column} = $${values.length}`);
+    };
+
+    // Basic product information
+    if (data.name !== undefined) {
+      addField("name", data.name?.trim());
+    }
+
+    if (data.slug !== undefined) {
+      addField("slug", data.slug?.toLowerCase().trim());
+    }
+
+    if (data.description !== undefined) {
+      addField("description", data.description);
+    }
+
+    if (data.categoryId !== undefined) {
+      addField("category_id", data.categoryId);
+    }
+
+    if (data.brand !== undefined) {
+      addField("brand", data.brand);
+    }
+
+    if (data.material !== undefined) {
+      addField("material", data.material);
+    }
+
+    if (data.color !== undefined) {
+      addField("color", data.color);
+    }
+
+    // Product dimensions
+    if (data.dimensions !== undefined && data.dimensions !== null) {
+      const dimensions = data.dimensions;
+
+      if (dimensions.width !== undefined) {
+        addField("width", dimensions.width);
+      }
+
+      if (dimensions.height !== undefined) {
+        addField("height", dimensions.height);
+      }
+
+      if (dimensions.depth !== undefined) {
+        addField("depth", dimensions.depth);
+      }
+
+      if (dimensions.unit !== undefined) {
+        addField("dimension_unit", dimensions.unit);
+      }
+    }
+
+    // Product images
+    if (data.images !== undefined) {
+      addField("images", data.images);
+    }
+
+    // Pricing
+    if (data.price !== undefined) {
+      addField("price", data.price);
+    }
+
+    if (data.discountPrice !== undefined) {
+      addField("discount_price", data.discountPrice);
+    }
+
+    // Inventory
+    if (data.countInStock !== undefined) {
+      addField("count_in_stock", data.countInStock);
+    }
+
+    // Reviews
+    if (data.rating !== undefined) {
+      addField("rating", data.rating);
+    }
+
+    if (data.numReviews !== undefined) {
+      addField("num_reviews", data.numReviews);
+    }
+
+    // Product visibility and tags
+    if (data.isFeatured !== undefined) {
+      addField("is_featured", data.isFeatured);
+    }
+
+    if (data.tags !== undefined) {
+      addField("tags", data.tags);
+    }
+
+    // No fields to update
+    if (fields.length === 0) {
+      return this.findById(id);
+    }
+
+    fields.push("updated_at = CURRENT_TIMESTAMP");
+
+    values.push(id);
 
     const query = `
       UPDATE products
-      SET
-        name = COALESCE($1, name),
-        slug = COALESCE($2, slug),
-        description = COALESCE($3, description),
-        category_id = COALESCE($4, category_id),
-        brand = COALESCE($5, brand),
-        material = COALESCE($6, material),
-        color = COALESCE($7, color),
-        width = COALESCE($8, width),
-        height = COALESCE($9, height),
-        depth = COALESCE($10, depth),
-        dimension_unit = COALESCE($11, dimension_unit),
-        images = COALESCE($12, images),
-        price = COALESCE($13, price),
-        discount_price = COALESCE($14, discount_price),
-        count_in_stock = COALESCE($15, count_in_stock),
-        rating = COALESCE($16, rating),
-        num_reviews = COALESCE($17, num_reviews),
-        is_featured = COALESCE($18, is_featured),
-        tags = COALESCE($19, tags),
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $20
+      SET ${fields.join(", ")}
+      WHERE id = $${values.length}
+        AND is_deleted = FALSE
       RETURNING *
     `;
-
-    const values = [
-      name ?? null,
-      slug?.toLowerCase().trim() ?? null,
-      description ?? null,
-      categoryId ?? null,
-      brand ?? null,
-      material ?? null,
-      color ?? null,
-      dimensions.width ?? null,
-      dimensions.height ?? null,
-      dimensions.depth ?? null,
-      dimensions.unit ?? null,
-      images ?? null,
-      price ?? null,
-      discountPrice ?? null,
-      countInStock ?? null,
-      rating ?? null,
-      numReviews ?? null,
-      isFeatured ?? null,
-      tags ?? null,
-      id,
-    ];
 
     const { rows } = await pool.query(query, values);
 
@@ -262,12 +315,18 @@ const Product = {
   },
 
   // ============================================================
-  // Delete product
+  // Soft delete product
   // ============================================================
   async delete(id) {
     const query = `
-      DELETE FROM products
+      UPDATE products
+      SET
+        is_deleted = TRUE,
+        deleted_at = CURRENT_TIMESTAMP,
+        is_featured = FALSE,
+        updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
+        AND is_deleted = FALSE
       RETURNING id
     `;
 

@@ -1,6 +1,10 @@
+
 import pool from "../config/db.js";
 
 const Shipment = {
+  // ============================================================
+  // Create shipment
+  // ============================================================
   async create({
     orderId,
     trackingNumber = null,
@@ -18,7 +22,7 @@ const Shipment = {
     shippingRegion = null,
     shippingPostalCode = null,
     shippingCountry = null,
-    notes = null
+    notes = null,
   }) {
     const query = `
       INSERT INTO shipments (
@@ -42,9 +46,18 @@ const Shipment = {
       )
       VALUES (
         $1, $2, $3, $4, $5,
-        $6, $7, $8, $9, $10,
-        $11, $12, $13, $14, $15,
-        $16, $17
+        $6,
+        CASE
+          WHEN LOWER($4) IN ('shipped', 'in_transit', 'delivered')
+          THEN COALESCE($7, CURRENT_TIMESTAMP)
+          ELSE $7
+        END,
+        CASE
+          WHEN LOWER($4) = 'delivered'
+          THEN COALESCE($8, CURRENT_TIMESTAMP)
+          ELSE $8
+        END,
+        $9, $10, $11, $12, $13, $14, $15, $16, $17
       )
       RETURNING *
     `;
@@ -66,7 +79,7 @@ const Shipment = {
       shippingRegion,
       shippingPostalCode,
       shippingCountry,
-      notes
+      notes,
     ];
 
     const { rows } = await pool.query(query, values);
@@ -74,6 +87,9 @@ const Shipment = {
     return rows[0];
   },
 
+  // ============================================================
+  // Find shipment by ID
+  // ============================================================
   async findById(id) {
     const query = `
       SELECT *
@@ -86,6 +102,10 @@ const Shipment = {
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Find shipments by order ID
+  // Returns an array
+  // ============================================================
   async findByOrderId(orderId) {
     const query = `
       SELECT *
@@ -99,6 +119,9 @@ const Shipment = {
     return rows;
   },
 
+  // ============================================================
+  // Find shipment by tracking number
+  // ============================================================
   async findByTrackingNumber(trackingNumber) {
     const query = `
       SELECT *
@@ -107,14 +130,14 @@ const Shipment = {
       LIMIT 1
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [trackingNumber]
-    );
+    const { rows } = await pool.query(query, [trackingNumber]);
 
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Get all shipments
+  // ============================================================
   async findAll() {
     const query = `
       SELECT *
@@ -127,6 +150,10 @@ const Shipment = {
     return rows;
   },
 
+  // ============================================================
+  // Update shipment
+  // Automatically maintain shipment timestamps
+  // ============================================================
   async update(id, {
     trackingNumber,
     carrier,
@@ -143,7 +170,7 @@ const Shipment = {
     shippingRegion,
     shippingPostalCode,
     shippingCountry,
-    notes
+    notes,
   }) {
     const query = `
       UPDATE shipments
@@ -153,8 +180,26 @@ const Shipment = {
         status = COALESCE($3, status),
         shipping_method = COALESCE($4, shipping_method),
         estimated_delivery_date = COALESCE($5, estimated_delivery_date),
-        shipped_at = COALESCE($6, shipped_at),
-        delivered_at = COALESCE($7, delivered_at),
+
+        shipped_at = COALESCE(
+          $6,
+          CASE
+            WHEN LOWER(COALESCE($3, status))
+              IN ('shipped', 'in_transit', 'delivered')
+            THEN COALESCE(shipped_at, CURRENT_TIMESTAMP)
+            ELSE shipped_at
+          END
+        ),
+
+        delivered_at = COALESCE(
+          $7,
+          CASE
+            WHEN LOWER(COALESCE($3, status)) = 'delivered'
+            THEN COALESCE(delivered_at, CURRENT_TIMESTAMP)
+            ELSE delivered_at
+          END
+        ),
+
         recipient_name = COALESCE($8, recipient_name),
         recipient_phone = COALESCE($9, recipient_phone),
         shipping_address_line1 = COALESCE($10, shipping_address_line1),
@@ -164,6 +209,7 @@ const Shipment = {
         shipping_postal_code = COALESCE($14, shipping_postal_code),
         shipping_country = COALESCE($15, shipping_country),
         notes = COALESCE($16, notes),
+
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $17
       RETURNING *
@@ -186,7 +232,7 @@ const Shipment = {
       shippingPostalCode ?? null,
       shippingCountry ?? null,
       notes ?? null,
-      id
+      id,
     ];
 
     const { rows } = await pool.query(query, values);
@@ -194,30 +240,46 @@ const Shipment = {
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Update shipment status
+  // ============================================================
   async updateStatus(id, status) {
     const query = `
       UPDATE shipments
       SET
         status = $1,
+
+        shipped_at = CASE
+          WHEN LOWER($1) IN ('shipped', 'in_transit', 'delivered')
+          THEN COALESCE(shipped_at, CURRENT_TIMESTAMP)
+          ELSE shipped_at
+        END,
+
+        delivered_at = CASE
+          WHEN LOWER($1) = 'delivered'
+          THEN COALESCE(delivered_at, CURRENT_TIMESTAMP)
+          ELSE delivered_at
+        END,
+
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $2
       RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [status, id]
-    );
+    const { rows } = await pool.query(query, [status, id]);
 
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Mark shipment as shipped
+  // ============================================================
   async markAsShipped(id) {
     const query = `
       UPDATE shipments
       SET
         status = 'shipped',
-        shipped_at = CURRENT_TIMESTAMP,
+        shipped_at = COALESCE(shipped_at, CURRENT_TIMESTAMP),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
       RETURNING *
@@ -228,12 +290,16 @@ const Shipment = {
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Mark shipment as delivered
+  // ============================================================
   async markAsDelivered(id) {
     const query = `
       UPDATE shipments
       SET
         status = 'delivered',
-        delivered_at = CURRENT_TIMESTAMP,
+        shipped_at = COALESCE(shipped_at, CURRENT_TIMESTAMP),
+        delivered_at = COALESCE(delivered_at, CURRENT_TIMESTAMP),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $1
       RETURNING *
@@ -244,6 +310,9 @@ const Shipment = {
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Delete shipment
+  // ============================================================
   async delete(id) {
     const query = `
       DELETE FROM shipments
@@ -254,7 +323,7 @@ const Shipment = {
     const { rows } = await pool.query(query, [id]);
 
     return rows[0] || null;
-  }
+  },
 };
 
 export default Shipment;

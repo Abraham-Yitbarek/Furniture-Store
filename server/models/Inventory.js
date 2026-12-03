@@ -1,12 +1,17 @@
+
 import pool from "../config/db.js";
 
 const Inventory = {
+  // ============================================================
+  // CREATE INVENTORY
+  // ============================================================
+
   async create({
     productVariantId,
     quantity = 0,
     reservedQuantity = 0,
     reorderLevel = 0,
-    isActive = true
+    isActive = true,
   }) {
     const query = `
       INSERT INTO inventory (
@@ -17,7 +22,7 @@ const Inventory = {
         is_active
       )
       VALUES ($1, $2, $3, $4, $5)
-      RETURNING *
+      RETURNING id
     `;
 
     const values = [
@@ -25,19 +30,43 @@ const Inventory = {
       quantity,
       reservedQuantity,
       reorderLevel,
-      isActive
+      isActive,
     ];
 
     const { rows } = await pool.query(query, values);
 
-    return rows[0];
+    return this.findById(rows[0].id);
   },
+
+  // ============================================================
+  // INVENTORY DETAILS QUERY
+  // ============================================================
 
   async findById(id) {
     const query = `
-      SELECT *
-      FROM inventory
-      WHERE id = $1
+      SELECT
+        i.*,
+        pv.product_id,
+        pv.sku,
+        pv.name AS variant_name,
+        pv.color,
+        pv.material,
+        pv.size,
+        pv.width,
+        pv.height,
+        pv.depth,
+        pv.dimension_unit,
+        pv.price,
+        pv.discount_price,
+        pv.image_url,
+        pv.is_active AS variant_is_active,
+        p.name AS product_name
+      FROM inventory i
+      INNER JOIN product_variants pv
+        ON i.product_variant_id = pv.id
+      INNER JOIN products p
+        ON pv.product_id = p.id
+      WHERE i.id = $1
     `;
 
     const { rows } = await pool.query(query, [id]);
@@ -45,11 +74,35 @@ const Inventory = {
     return rows[0] || null;
   },
 
+  // ============================================================
+  // FIND BY PRODUCT VARIANT
+  // ============================================================
+
   async findByProductVariantId(productVariantId) {
     const query = `
-      SELECT *
-      FROM inventory
-      WHERE product_variant_id = $1
+      SELECT
+        i.*,
+        pv.product_id,
+        pv.sku,
+        pv.name AS variant_name,
+        pv.color,
+        pv.material,
+        pv.size,
+        pv.width,
+        pv.height,
+        pv.depth,
+        pv.dimension_unit,
+        pv.price,
+        pv.discount_price,
+        pv.image_url,
+        pv.is_active AS variant_is_active,
+        p.name AS product_name
+      FROM inventory i
+      INNER JOIN product_variants pv
+        ON i.product_variant_id = pv.id
+      INNER JOIN products p
+        ON pv.product_id = p.id
+      WHERE i.product_variant_id = $1
     `;
 
     const { rows } = await pool.query(
@@ -60,37 +113,88 @@ const Inventory = {
     return rows[0] || null;
   },
 
+  // Controller compatibility
+  async findByVariantId(variantId) {
+    return this.findByProductVariantId(variantId);
+  },
+
+  // ============================================================
+  // FIND ALL INVENTORY
+  // ============================================================
+
   async findAll() {
     const query = `
-      SELECT *
-      FROM inventory
-      ORDER BY created_at DESC
+      SELECT
+        i.*,
+        pv.product_id,
+        pv.sku,
+        pv.name AS variant_name,
+        pv.color,
+        pv.material,
+        pv.size,
+        pv.width,
+        pv.height,
+        pv.depth,
+        pv.dimension_unit,
+        pv.price,
+        pv.discount_price,
+        pv.image_url,
+        pv.is_active AS variant_is_active,
+        p.name AS product_name
+      FROM inventory i
+      INNER JOIN product_variants pv
+        ON i.product_variant_id = pv.id
+      INNER JOIN products p
+        ON pv.product_id = p.id
+      ORDER BY i.created_at DESC
     `;
 
     const { rows } = await pool.query(query);
 
     return rows;
   },
+
+  // ============================================================
+  // LOW STOCK
+  // ============================================================
 
   async findLowStock() {
     const query = `
-      SELECT *
-      FROM inventory
-      WHERE is_active = TRUE
-        AND quantity <= reorder_level
-      ORDER BY quantity ASC
+      SELECT
+        i.*,
+        pv.product_id,
+        pv.sku,
+        pv.name AS variant_name,
+        pv.color,
+        pv.material,
+        pv.size,
+        pv.price,
+        pv.image_url,
+        p.name AS product_name
+      FROM inventory i
+      INNER JOIN product_variants pv
+        ON i.product_variant_id = pv.id
+      INNER JOIN products p
+        ON pv.product_id = p.id
+      WHERE i.is_active = TRUE
+        AND i.quantity <= i.reorder_level
+      ORDER BY i.quantity ASC
     `;
 
     const { rows } = await pool.query(query);
 
     return rows;
   },
+
+  // ============================================================
+  // UPDATE INVENTORY
+  // ============================================================
 
   async update(id, {
     quantity,
     reservedQuantity,
     reorderLevel,
-    isActive
+    isActive,
   }) {
     const query = `
       UPDATE inventory
@@ -101,7 +205,7 @@ const Inventory = {
         is_active = COALESCE($4, is_active),
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $5
-      RETURNING *
+      RETURNING id
     `;
 
     const values = [
@@ -109,88 +213,106 @@ const Inventory = {
       reservedQuantity ?? null,
       reorderLevel ?? null,
       isActive ?? null,
-      id
+      id,
     ];
 
     const { rows } = await pool.query(query, values);
 
-    return rows[0] || null;
+    if (!rows[0]) return null;
+
+    return this.findById(id);
   },
 
-  async addStock(productVariantId, quantity) {
+  // ============================================================
+  // ADD STOCK
+  // ============================================================
+
+  async addStock(id, quantity) {
     const query = `
       UPDATE inventory
       SET
         quantity = quantity + $1,
         updated_at = CURRENT_TIMESTAMP
-      WHERE product_variant_id = $2
-      RETURNING *
+      WHERE id = $2
+      RETURNING id
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [quantity, productVariantId]
-    );
+    const { rows } = await pool.query(query, [quantity, id]);
 
-    return rows[0] || null;
+    if (!rows[0]) return null;
+
+    return this.findById(id);
   },
 
-  async removeStock(productVariantId, quantity) {
+  // ============================================================
+  // REMOVE STOCK
+  // ============================================================
+
+  async removeStock(id, quantity) {
     const query = `
       UPDATE inventory
       SET
         quantity = quantity - $1,
         updated_at = CURRENT_TIMESTAMP
-      WHERE product_variant_id = $2
+      WHERE id = $2
         AND quantity - reserved_quantity >= $1
-      RETURNING *
+      RETURNING id
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [quantity, productVariantId]
-    );
+    const { rows } = await pool.query(query, [quantity, id]);
 
-    return rows[0] || null;
+    if (!rows[0]) return null;
+
+    return this.findById(id);
   },
 
-  async reserveStock(productVariantId, quantity) {
+  // ============================================================
+  // RESERVE STOCK
+  // ============================================================
+
+  async reserveStock(id, quantity) {
     const query = `
       UPDATE inventory
       SET
         reserved_quantity = reserved_quantity + $1,
         updated_at = CURRENT_TIMESTAMP
-      WHERE product_variant_id = $2
+      WHERE id = $2
         AND quantity - reserved_quantity >= $1
-      RETURNING *
+      RETURNING id
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [quantity, productVariantId]
-    );
+    const { rows } = await pool.query(query, [quantity, id]);
 
-    return rows[0] || null;
+    if (!rows[0]) return null;
+
+    return this.findById(id);
   },
 
-  async releaseStock(productVariantId, quantity) {
+  // ============================================================
+  // RELEASE RESERVED STOCK
+  // ============================================================
+
+  async releaseStock(id, quantity) {
     const query = `
       UPDATE inventory
       SET
         reserved_quantity = reserved_quantity - $1,
         updated_at = CURRENT_TIMESTAMP
-      WHERE product_variant_id = $2
+      WHERE id = $2
         AND reserved_quantity >= $1
-      RETURNING *
+      RETURNING id
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [quantity, productVariantId]
-    );
+    const { rows } = await pool.query(query, [quantity, id]);
 
-    return rows[0] || null;
+    if (!rows[0]) return null;
+
+    return this.findById(id);
   },
+
+  // ============================================================
+  // DELETE INVENTORY
+  // ============================================================
 
   async delete(id) {
     const query = `
@@ -202,7 +324,7 @@ const Inventory = {
     const { rows } = await pool.query(query, [id]);
 
     return rows[0] || null;
-  }
+  },
 };
 
 export default Inventory;

@@ -1,4 +1,3 @@
-// controllers/orderController.js
 
 import asyncHandler from "express-async-handler";
 
@@ -6,9 +5,9 @@ import Order from "../models/Order.js";
 import Payment from "../models/Payment.js";
 import Shipment from "../models/Shipment.js";
 
-// ─────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────
+// ============================================================
+// HELPERS
+// ============================================================
 
 const getId = (value) => {
   const id = Number(value);
@@ -19,14 +18,12 @@ const getId = (value) => {
 const handleError = (res, error, message = "Something went wrong") => {
   console.error(error);
 
-  // PostgreSQL foreign-key violation
   if (error.code === "23503") {
     return res.status(400).json({
       message: "Invalid related resource",
     });
   }
 
-  // PostgreSQL unique violation
   if (error.code === "23505") {
     return res.status(400).json({
       message: "Resource already exists",
@@ -39,13 +36,39 @@ const handleError = (res, error, message = "Something went wrong") => {
   });
 };
 
-// ─────────────────────────────────────────────
-// ORDERS
-// ─────────────────────────────────────────────
+const getShipmentFields = (body = {}) => {
+  const allowedFields = [
+    "trackingNumber",
+    "carrier",
+    "status",
+    "shippingMethod",
+    "estimatedDeliveryDate",
+    "shippedAt",
+    "deliveredAt",
+    "recipientName",
+    "recipientPhone",
+    "shippingAddressLine1",
+    "shippingAddressLine2",
+    "shippingCity",
+    "shippingRegion",
+    "shippingPostalCode",
+    "shippingCountry",
+    "notes",
+  ];
 
-// @desc    Get user's orders
-// @route   GET /api/orders
-// @access  Private
+  return Object.fromEntries(
+    allowedFields
+      .filter((field) => body[field] !== undefined)
+      .map((field) => [field, body[field]])
+  );
+};
+
+// ============================================================
+// ORDERS
+// ============================================================
+
+// GET /api/orders
+// Private
 export const getOrders = asyncHandler(async (req, res) => {
   try {
     const orders = await Order.findByUserId(req.user.id);
@@ -56,9 +79,20 @@ export const getOrders = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Get order by ID
-// @route   GET /api/orders/:id
-// @access  Private
+// GET /api/orders/admin
+// Private/Admin
+export const getAdminOrders = asyncHandler(async (req, res) => {
+  try {
+    const orders = await Order.findAll();
+
+    res.status(200).json(orders);
+  } catch (error) {
+    handleError(res, error, "Failed to fetch admin orders");
+  }
+});
+
+// GET /api/orders/:id
+// Private
 export const getOrderById = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
 
@@ -77,7 +111,6 @@ export const getOrderById = asyncHandler(async (req, res) => {
       });
     }
 
-    // Admin can access any order
     if (!req.user.is_admin && order.user_id !== req.user.id) {
       return res.status(403).json({
         message: "Not authorized to access this order",
@@ -90,9 +123,8 @@ export const getOrderById = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Create order
-// @route   POST /api/orders
-// @access  Private
+// POST /api/orders
+// Private
 export const createOrder = asyncHandler(async (req, res) => {
   const {
     items,
@@ -134,9 +166,8 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Update order status
-// @route   PUT /api/orders/:id/status
-// @access  Private/Admin
+// PUT /api/orders/:id/status
+// Private/Admin
 export const updateOrderStatus = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
   const { status } = req.body;
@@ -170,9 +201,8 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Cancel order
-// @route   PUT /api/orders/:id/cancel
-// @access  Private
+// PUT /api/orders/:id/cancel
+// Private
 export const cancelOrder = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
 
@@ -205,13 +235,12 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────
+// ============================================================
 // ORDER ITEMS
-// ─────────────────────────────────────────────
+// ============================================================
 
-// @desc    Get order items
-// @route   GET /api/orders/:orderId/items
-// @access  Private
+// GET /api/orders/:orderId/items
+// Private
 export const getOrderItems = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -244,13 +273,12 @@ export const getOrderItems = asyncHandler(async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────
+// ============================================================
 // PAYMENTS
-// ─────────────────────────────────────────────
+// ============================================================
 
-// @desc    Get payment for order
-// @route   GET /api/orders/:orderId/payment
-// @access  Private
+// GET /api/orders/:orderId/payment
+// Private
 export const getPayment = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -289,9 +317,8 @@ export const getPayment = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Create payment
-// @route   POST /api/orders/:orderId/payment
-// @access  Private
+// POST /api/orders/:orderId/payment
+// Private
 export const createPayment = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -355,9 +382,8 @@ export const createPayment = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Update payment status
-// @route   PUT /api/orders/:orderId/payment
-// @access  Private/Admin
+// PUT /api/orders/:orderId/payment
+// Private/Admin
 export const updatePayment = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -392,13 +418,12 @@ export const updatePayment = asyncHandler(async (req, res) => {
   }
 });
 
-// ─────────────────────────────────────────────
+// ============================================================
 // SHIPMENTS
-// ─────────────────────────────────────────────
+// ============================================================
 
-// @desc    Get shipment for order
-// @route   GET /api/orders/:orderId/shipment
-// @access  Private
+// GET /api/orders/:orderId/shipment
+// Private
 export const getShipment = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -423,7 +448,8 @@ export const getShipment = asyncHandler(async (req, res) => {
       });
     }
 
-    const shipment = await Shipment.findByOrderId(orderId);
+    const shipments = await Shipment.findByOrderId(orderId);
+    const shipment = shipments[0] || null;
 
     if (!shipment) {
       return res.status(404).json({
@@ -437,9 +463,8 @@ export const getShipment = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Create shipment
-// @route   POST /api/orders/:orderId/shipment
-// @access  Private/Admin
+// POST /api/orders/:orderId/shipment
+// Private/Admin
 export const createShipment = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -448,13 +473,6 @@ export const createShipment = asyncHandler(async (req, res) => {
       message: "Invalid order ID",
     });
   }
-
-  const {
-    carrier,
-    trackingNumber,
-    shippingAddress,
-    estimatedDelivery,
-  } = req.body;
 
   try {
     const order = await Order.findById(orderId);
@@ -465,20 +483,19 @@ export const createShipment = asyncHandler(async (req, res) => {
       });
     }
 
-    const existingShipment = await Shipment.findByOrderId(orderId);
+    const existingShipments = await Shipment.findByOrderId(orderId);
 
-    if (existingShipment) {
+    if (existingShipments.length > 0) {
       return res.status(400).json({
         message: "Shipment already exists for this order",
       });
     }
 
+    const shipmentFields = getShipmentFields(req.body);
+
     const shipment = await Shipment.create({
       orderId,
-      carrier,
-      trackingNumber,
-      shippingAddress,
-      estimatedDelivery,
+      ...shipmentFields,
     });
 
     res.status(201).json(shipment);
@@ -487,9 +504,8 @@ export const createShipment = asyncHandler(async (req, res) => {
   }
 });
 
-// @desc    Update shipment
-// @route   PUT /api/orders/:orderId/shipment
-// @access  Private/Admin
+// PUT /api/orders/:orderId/shipment
+// Private/Admin
 export const updateShipment = asyncHandler(async (req, res) => {
   const orderId = getId(req.params.orderId);
 
@@ -500,7 +516,16 @@ export const updateShipment = asyncHandler(async (req, res) => {
   }
 
   try {
-    const shipment = await Shipment.findByOrderId(orderId);
+    const order = await Order.findById(orderId);
+
+    if (!order) {
+      return res.status(404).json({
+        message: "Order not found",
+      });
+    }
+
+    const shipments = await Shipment.findByOrderId(orderId);
+    const shipment = shipments[0] || null;
 
     if (!shipment) {
       return res.status(404).json({
@@ -508,10 +533,24 @@ export const updateShipment = asyncHandler(async (req, res) => {
       });
     }
 
+    const shipmentFields = getShipmentFields(req.body);
+
+    if (Object.keys(shipmentFields).length === 0) {
+      return res.status(400).json({
+        message: "No valid shipment fields provided",
+      });
+    }
+
     const updatedShipment = await Shipment.update(
       shipment.id,
-      req.body
+      shipmentFields
     );
+
+    if (!updatedShipment) {
+      return res.status(404).json({
+        message: "Shipment not found",
+      });
+    }
 
     res.status(200).json(updatedShipment);
   } catch (error) {

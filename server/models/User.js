@@ -1,3 +1,4 @@
+
 import pool from "../config/db.js";
 import bcrypt from "bcryptjs";
 
@@ -61,7 +62,6 @@ const User = {
       password,
       profile_picture,
       isAdmin,
-
       address.fullName || null,
       address.line1 || null,
       address.line2 || null,
@@ -106,6 +106,49 @@ const User = {
     const { rows } = await pool.query(query, [id]);
 
     return rows[0] || null;
+  },
+
+  // ============================================================
+  // FIND ALL CUSTOMERS WITH ORDER STATISTICS
+  // ============================================================
+  async findAllCustomers() {
+    const query = `
+      SELECT
+        u.id,
+        u.first_name,
+        u.last_name,
+        u.email,
+        u.profile_picture,
+        u.address_phone,
+        u.address_city,
+        u.address_country,
+        u.created_at,
+        u.updated_at,
+
+        COUNT(o.id)::INTEGER AS order_count,
+
+        COALESCE(
+          SUM(o.total_price),
+          0
+        ) AS total_spent,
+
+        MAX(o.created_at) AS last_order_date
+
+      FROM users u
+
+      LEFT JOIN orders o
+        ON o.user_id = u.id
+
+      WHERE u.is_admin = FALSE
+
+      GROUP BY u.id
+
+      ORDER BY u.created_at DESC
+    `;
+
+    const { rows } = await pool.query(query);
+
+    return rows;
   },
 
   // ============================================================
@@ -223,7 +266,6 @@ const User = {
       last_name?.trim() || null,
       email?.trim().toLowerCase() || null,
       profile_picture || null,
-
       address?.fullName || null,
       address?.line1 || null,
       address?.line2 || null,
@@ -231,9 +273,7 @@ const User = {
       address?.region || null,
       address?.postalCode || null,
       address?.country || null,
-
       phone?.trim() || address?.phone || null,
-
       id,
     ];
 

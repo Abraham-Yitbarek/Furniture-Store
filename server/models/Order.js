@@ -1,7 +1,10 @@
+
 import pool from "../config/db.js";
 
 const Order = {
+  // ============================================================
   // Create an order
+  // ============================================================
   async create({
     userId,
     items,
@@ -17,7 +20,6 @@ const Order = {
     try {
       await client.query("BEGIN");
 
-      // Create order
       const orderQuery = `
         INSERT INTO orders (
           user_id,
@@ -101,7 +103,9 @@ const Order = {
     }
   },
 
-  // Get order by ID
+  // ============================================================
+  // Get order by ID with its items
+  // ============================================================
   async findById(id) {
     const orderQuery = `
       SELECT *
@@ -144,7 +148,67 @@ const Order = {
     };
   },
 
+  // ============================================================
+  // Get order by ID with customer details and order items
+  // Used by the admin order details page
+  // ============================================================
+  async findWithItems(id) {
+    const orderQuery = `
+      SELECT
+        o.*,
+        u.first_name,
+        u.last_name,
+        u.email AS customer_email,
+        CONCAT_WS(
+          ' ',
+          u.first_name,
+          u.last_name
+        ) AS customer_name
+      FROM orders o
+      LEFT JOIN users u
+        ON u.id = o.user_id
+      WHERE o.id = $1
+      LIMIT 1
+    `;
+
+    const orderResult = await pool.query(
+      orderQuery,
+      [id]
+    );
+
+    if (orderResult.rows.length === 0) {
+      return null;
+    }
+
+    const order = orderResult.rows[0];
+
+    const itemsQuery = `
+      SELECT
+        oi.id,
+        oi.product_id,
+        oi.name,
+        oi.image,
+        oi.price,
+        oi.qty
+      FROM order_items oi
+      WHERE oi.order_id = $1
+      ORDER BY oi.id
+    `;
+
+    const itemsResult = await pool.query(
+      itemsQuery,
+      [id]
+    );
+
+    return {
+      ...order,
+      items: itemsResult.rows,
+    };
+  },
+
+  // ============================================================
   // Get orders for a user
+  // ============================================================
   async findByUser(userId) {
     const query = `
       SELECT *
@@ -160,7 +224,9 @@ const Order = {
     return rows;
   },
 
+  // ============================================================
   // Get all orders
+  // ============================================================
   async findAll() {
     const query = `
       SELECT *
@@ -173,7 +239,9 @@ const Order = {
     return rows;
   },
 
+  // ============================================================
   // Mark order as paid
+  // ============================================================
   async markAsPaid(id) {
     const query = `
       UPDATE orders
@@ -190,7 +258,9 @@ const Order = {
     return rows[0] || null;
   },
 
+  // ============================================================
   // Update order status
+  // ============================================================
   async updateStatus(id, status) {
     const deliveredAt =
       status === "Delivered"
@@ -216,7 +286,9 @@ const Order = {
     return rows[0] || null;
   },
 
+  // ============================================================
   // Delete order
+  // ============================================================
   async delete(id) {
     const query = `
       DELETE FROM orders

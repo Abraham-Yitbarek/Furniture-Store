@@ -7,25 +7,34 @@ import { connectDB } from "./config/db.js";
 import { notFound, errorHandler } from "./middleware/error.js";
 
 import authRoutes from "./routes/authRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 import catalogRoutes from "./routes/catalogRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
 import customerRoutes from "./routes/customerRoutes.js";
 import inventoryRoutes from "./routes/inventoryRoutes.js";
+import reviewRoutes from "./routes/reviewRoutes.js";
 import roomDesignRoutes from "./routes/roomDesignRoutes.js";
 
 dotenv.config();
 
 const app = express();
 
-// ─────────────────────────────────────────────
-// Middleware
-// ─────────────────────────────────────────────
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+];
 
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "*",
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+      } else {
+        callback(new Error("Not allowed by CORS"));
+      }
+    },
     credentials: true,
   })
 );
@@ -36,19 +45,11 @@ if (process.env.NODE_ENV !== "production") {
   app.use(morgan("dev"));
 }
 
-// ─────────────────────────────────────────────
-// Health Check
-// ─────────────────────────────────────────────
-
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
   });
 });
-
-// ─────────────────────────────────────────────
-// Routes
-// ─────────────────────────────────────────────
 
 app.use("/api/auth", authRoutes);
 
@@ -66,16 +67,12 @@ app.use("/api/inventory", inventoryRoutes);
 
 app.use("/api/room-designs", roomDesignRoutes);
 
-// ─────────────────────────────────────────────
-// Error Handling
-// ─────────────────────────────────────────────
+app.use("/api/admin", adminRoutes);
+
+app.use("/api/reviews", reviewRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
-
-// ─────────────────────────────────────────────
-// Start Server
-// ─────────────────────────────────────────────
 
 const PORT = process.env.PORT || 5000;
 

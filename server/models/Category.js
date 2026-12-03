@@ -1,8 +1,16 @@
+
 import pool from "../config/db.js";
 
 const Category = {
+  // ============================================================
   // Create category
-  async create({ name, slug, description = "", image = "" }) {
+  // ============================================================
+  async create({
+    name,
+    slug,
+    description = "",
+    image = "",
+  }) {
     const query = `
       INSERT INTO categories (
         name,
@@ -26,12 +34,20 @@ const Category = {
     return rows[0];
   },
 
-  // Get all categories
+  // ============================================================
+  // Get all categories with product counts
+  // ============================================================
   async findAll() {
     const query = `
-      SELECT *
-      FROM categories
-      ORDER BY created_at DESC
+      SELECT
+        c.*,
+        COUNT(p.id)::INTEGER AS product_count
+      FROM categories c
+      LEFT JOIN products p
+        ON p.category_id = c.id
+        AND p.is_deleted = FALSE
+      GROUP BY c.id
+      ORDER BY c.created_at DESC
     `;
 
     const { rows } = await pool.query(query);
@@ -39,12 +55,20 @@ const Category = {
     return rows;
   },
 
+  // ============================================================
   // Find category by ID
+  // ============================================================
   async findById(id) {
     const query = `
-      SELECT *
-      FROM categories
-      WHERE id = $1
+      SELECT
+        c.*,
+        COUNT(p.id)::INTEGER AS product_count
+      FROM categories c
+      LEFT JOIN products p
+        ON p.category_id = c.id
+        AND p.is_deleted = FALSE
+      WHERE c.id = $1
+      GROUP BY c.id
     `;
 
     const { rows } = await pool.query(query, [id]);
@@ -52,7 +76,9 @@ const Category = {
     return rows[0] || null;
   },
 
+  // ============================================================
   // Find category by slug
+  // ============================================================
   async findBySlug(slug) {
     const query = `
       SELECT *
@@ -61,14 +87,37 @@ const Category = {
     `;
 
     const { rows } = await pool.query(query, [
-      slug.toLowerCase(),
+      slug.toLowerCase().trim(),
     ]);
 
     return rows[0] || null;
   },
 
+  // ============================================================
+  // Count active products in a category
+  // ============================================================
+  async countProducts(id) {
+    const query = `
+      SELECT COUNT(*)::INTEGER AS product_count
+      FROM products
+      WHERE category_id = $1
+        AND is_deleted = FALSE
+    `;
+
+    const { rows } = await pool.query(query, [id]);
+
+    return rows[0]?.product_count || 0;
+  },
+
+  // ============================================================
   // Update category
-  async update(id, { name, slug, description, image }) {
+  // ============================================================
+  async update(id, {
+    name,
+    slug,
+    description,
+    image,
+  }) {
     const query = `
       UPDATE categories
       SET
@@ -82,10 +131,10 @@ const Category = {
     `;
 
     const values = [
-      name?.trim() || null,
-      slug?.toLowerCase().trim() || null,
-      description ?? null,
-      image ?? null,
+      name !== undefined ? name.trim() : null,
+      slug !== undefined ? slug.toLowerCase().trim() : null,
+      description !== undefined ? description : null,
+      image !== undefined ? image : null,
       id,
     ];
 
@@ -94,12 +143,20 @@ const Category = {
     return rows[0] || null;
   },
 
-  // Delete category
+  // ============================================================
+  // Delete category only when it has no active products
+  // ============================================================
   async delete(id) {
     const query = `
-      DELETE FROM categories
-      WHERE id = $1
-      RETURNING id
+      DELETE FROM categories c
+      WHERE c.id = $1
+        AND NOT EXISTS (
+          SELECT 1
+          FROM products p
+          WHERE p.category_id = c.id
+            AND p.is_deleted = FALSE
+        )
+      RETURNING c.id
     `;
 
     const { rows } = await pool.query(query, [id]);

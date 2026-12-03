@@ -1,8 +1,10 @@
+
 import express from "express";
 
 import {
   registerUser,
   loginUser,
+  adminLogin,
   getProfile,
   updateProfile,
   changePassword,
@@ -13,28 +15,17 @@ import { protect } from "../middleware/auth.js";
 
 const router = express.Router();
 
-// Public routes
 router.post("/register", registerUser);
 router.post("/login", loginUser);
+router.post("/admin/login", adminLogin);
 
-// Protected routes
 router
   .route("/profile")
   .get(protect, getProfile)
   .put(protect, updateProfile);
 
-// Change password
-router.put(
-  "/change-password",
-  protect,
-  changePassword
-);
+router.put("/change-password", protect, changePassword);
 
-// Logout
-router.post(
-  "/logout",
-  protect,
-  logoutUser
-);
+router.post("/logout", protect, logoutUser);
 
 export default router;

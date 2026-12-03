@@ -1,10 +1,8 @@
+
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 
-// ============================================================
-// Generate JWT
-// ============================================================
 const generateToken = (user) => {
   return jwt.sign(
     {
@@ -19,9 +17,6 @@ const generateToken = (user) => {
   );
 };
 
-// ============================================================
-// Remove password from user response
-// ============================================================
 const sanitizeUser = (user) => {
   if (!user) return null;
 
@@ -30,10 +25,6 @@ const sanitizeUser = (user) => {
   return safeUser;
 };
 
-// ============================================================
-// REGISTER USER
-// POST /api/auth/register
-// ============================================================
 export const registerUser = async (req, res) => {
   try {
     const {
@@ -44,9 +35,6 @@ export const registerUser = async (req, res) => {
       profile_picture,
     } = req.body;
 
-    // --------------------------------------------------------
-    // Validation
-    // --------------------------------------------------------
     if (!first_name || !last_name || !email || !password) {
       return res.status(400).json({
         success: false,
@@ -73,9 +61,6 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Check existing user
-    // --------------------------------------------------------
     const existingUser = await User.findByEmail(normalizedEmail);
 
     if (existingUser) {
@@ -85,19 +70,15 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Hash password
-    // --------------------------------------------------------
     const hashedPassword = await bcrypt.hash(password, 12);
 
-    // --------------------------------------------------------
-    // Create user
-    // --------------------------------------------------------
     const user = await User.create({
       first_name: normalizedFirstName,
       last_name: normalizedLastName,
       email: normalizedEmail,
-      address: { phone: req.body.phone,},
+      address: {
+        phone: req.body.phone,
+      },
       password: hashedPassword,
       profile_picture: profile_picture || null,
       isAdmin: false,
@@ -110,9 +91,6 @@ export const registerUser = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Generate token
-    // --------------------------------------------------------
     const token = generateToken(user);
 
     return res.status(201).json({
@@ -124,7 +102,6 @@ export const registerUser = async (req, res) => {
   } catch (error) {
     console.error("Register user error:", error);
 
-    // PostgreSQL unique violation
     if (error.code === "23505") {
       return res.status(409).json({
         success: false,
@@ -139,20 +116,10 @@ export const registerUser = async (req, res) => {
   }
 };
 
-// ============================================================
-// LOGIN USER
-// POST /api/auth/login
-// ============================================================
 export const loginUser = async (req, res) => {
   try {
-    const {
-      email,
-      password,
-    } = req.body;
+    const { email, password } = req.body;
 
-    // --------------------------------------------------------
-    // Validation
-    // --------------------------------------------------------
     if (!email || !password) {
       return res.status(400).json({
         success: false,
@@ -162,9 +129,6 @@ export const loginUser = async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // --------------------------------------------------------
-    // Find user
-    // --------------------------------------------------------
     const user = await User.findByEmail(normalizedEmail);
 
     if (!user) {
@@ -174,9 +138,6 @@ export const loginUser = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Compare password
-    // --------------------------------------------------------
     const passwordMatch = await bcrypt.compare(
       password,
       user.password
@@ -189,9 +150,6 @@ export const loginUser = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Generate token
-    // --------------------------------------------------------
     const token = generateToken(user);
 
     return res.status(200).json({
@@ -210,14 +168,67 @@ export const loginUser = async (req, res) => {
   }
 };
 
-// ============================================================
-// GET CURRENT USER PROFILE
-// GET /api/auth/profile
-// Protected route
-// ============================================================
+export const adminLogin = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "Email and password are required",
+      });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const user = await User.findByEmail(normalizedEmail);
+
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password",
+      });
+    }
+
+    const passwordMatch = await bcrypt.compare(
+      password,
+      user.password
+    );
+
+    if (!passwordMatch) {
+      return res.status(401).json({
+        success: false,
+        message: "Invalid email or password",
+      });
+    }
+
+    if (!user.is_admin) {
+      return res.status(403).json({
+        success: false,
+        message: "Access denied. Admin account required.",
+      });
+    }
+
+    const token = generateToken(user);
+
+    return res.status(200).json({
+      success: true,
+      message: "Admin login successful",
+      token,
+      user: sanitizeUser(user),
+    });
+  } catch (error) {
+    console.error("Admin login error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Server error during admin login",
+    });
+  }
+};
+
 export const getProfile = async (req, res) => {
   try {
-    // authMiddleware should set req.user
     const userId = req.user?.id;
 
     if (!userId) {
@@ -250,11 +261,6 @@ export const getProfile = async (req, res) => {
   }
 };
 
-// ============================================================
-// UPDATE PROFILE
-// PUT /api/auth/profile
-// Protected route
-// ============================================================
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -275,9 +281,6 @@ export const updateProfile = async (req, res) => {
       address,
     } = req.body;
 
-    // --------------------------------------------------------
-    // Validate
-    // --------------------------------------------------------
     if (
       first_name === undefined &&
       last_name === undefined &&
@@ -307,32 +310,20 @@ export const updateProfile = async (req, res) => {
         ? last_name.trim()
         : undefined;
 
-    // --------------------------------------------------------
-    // Validate names if provided
-    // --------------------------------------------------------
-    if (
-      first_name !== undefined &&
-      !normalizedFirstName
-    ) {
+    if (first_name !== undefined && !normalizedFirstName) {
       return res.status(400).json({
         success: false,
         message: "First name cannot be empty",
       });
     }
 
-    if (
-      last_name !== undefined &&
-      !normalizedLastName
-    ) {
+    if (last_name !== undefined && !normalizedLastName) {
       return res.status(400).json({
         success: false,
         message: "Last name cannot be empty",
       });
     }
 
-    // --------------------------------------------------------
-    // Validate email if provided
-    // --------------------------------------------------------
     if (email !== undefined && !normalizedEmail) {
       return res.status(400).json({
         success: false,
@@ -340,13 +331,8 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // If changing email, check whether already used
-    // --------------------------------------------------------
     if (normalizedEmail) {
-      const existingUser = await User.findByEmail(
-        normalizedEmail
-      );
+      const existingUser = await User.findByEmail(normalizedEmail);
 
       if (
         existingUser &&
@@ -359,9 +345,6 @@ export const updateProfile = async (req, res) => {
       }
     }
 
-    // --------------------------------------------------------
-    // Update user
-    // --------------------------------------------------------
     const updatedUser = await User.update(userId, {
       first_name: normalizedFirstName,
       last_name: normalizedLastName,
@@ -406,11 +389,6 @@ export const updateProfile = async (req, res) => {
   }
 };
 
-// ============================================================
-// CHANGE PASSWORD
-// PUT /api/auth/change-password
-// Protected route
-// ============================================================
 export const changePassword = async (req, res) => {
   try {
     const userId = req.user?.id;
@@ -422,14 +400,8 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    const {
-      currentPassword,
-      newPassword,
-    } = req.body;
+    const { currentPassword, newPassword } = req.body;
 
-    // --------------------------------------------------------
-    // Validation
-    // --------------------------------------------------------
     if (!currentPassword || !newPassword) {
       return res.status(400).json({
         success: false,
@@ -446,9 +418,6 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Get user
-    // --------------------------------------------------------
     const user = await User.findByIdWithPassword(userId);
 
     if (!user) {
@@ -458,9 +427,6 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Verify current password
-    // --------------------------------------------------------
     const passwordMatch = await bcrypt.compare(
       currentPassword,
       user.password
@@ -473,17 +439,11 @@ export const changePassword = async (req, res) => {
       });
     }
 
-    // --------------------------------------------------------
-    // Hash new password
-    // --------------------------------------------------------
     const hashedPassword = await bcrypt.hash(
       newPassword,
       12
     );
 
-    // --------------------------------------------------------
-    // Update password
-    // --------------------------------------------------------
     const updatedUser = await User.updatePassword(
       userId,
       hashedPassword
@@ -510,14 +470,8 @@ export const changePassword = async (req, res) => {
   }
 };
 
-// ============================================================
-// LOGOUT
-// POST /api/auth/logout
-// ============================================================
 export const logoutUser = async (req, res) => {
   try {
-    // JWT is stateless.
-    // The frontend should remove the stored token.
     return res.status(200).json({
       success: true,
       message: "Logout successful",
