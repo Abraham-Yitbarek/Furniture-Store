@@ -194,11 +194,13 @@ const Address = {
   async setDefault(userId, addressId) {
     const client = await pool.connect();
 
+    let transactionStarted = false;
+
     try {
       await client.query("BEGIN");
+      transactionStarted = true;
 
-      // Verify that the address belongs to the user
-      // and is active before changing defaults.
+      // Verify address ownership and active status.
       const addressResult = await client.query(
         `
           SELECT id
@@ -213,9 +215,11 @@ const Address = {
 
       if (!addressResult.rows.length) {
         await client.query("ROLLBACK");
+        transactionStarted = false;
         return null;
       }
 
+      // Remove the default status from other addresses.
       await client.query(
         `
           UPDATE addresses
@@ -227,6 +231,7 @@ const Address = {
         [userId]
       );
 
+      // Set the selected address as default.
       const { rows } = await client.query(
         `
           UPDATE addresses
@@ -242,10 +247,14 @@ const Address = {
       );
 
       await client.query("COMMIT");
+      transactionStarted = false;
 
       return rows[0] || null;
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (transactionStarted) {
+        await client.query("ROLLBACK");
+      }
+
       throw error;
     } finally {
       client.release();

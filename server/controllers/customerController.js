@@ -89,9 +89,12 @@ export const updateCustomerProfile = asyncHandler(
     } = req.body;
 
     if (
-      !first_name?.trim() ||
-      !last_name?.trim() ||
-      !email?.trim()
+      typeof first_name !== "string" ||
+      typeof last_name !== "string" ||
+      typeof email !== "string" ||
+      !first_name.trim() ||
+      !last_name.trim() ||
+      !email.trim()
     ) {
       return res.status(400).json({
         success: false,
@@ -123,7 +126,10 @@ export const updateCustomerProfile = asyncHandler(
         first_name: first_name.trim(),
         last_name: last_name.trim(),
         email: email.trim().toLowerCase(),
-        phone: phone?.trim() || null,
+        phone:
+          typeof phone === "string"
+            ? phone.trim() || null
+            : null,
         ...(profile_picture !== undefined && {
           profile_picture,
         }),
@@ -196,10 +202,13 @@ export const getAddressById = asyncHandler(
         });
       }
 
-      if (Number(address.user_id) !== Number(req.user.id)) {
+      if (
+        Number(address.user_id) !== Number(req.user.id)
+      ) {
         return res.status(403).json({
           success: false,
-          message: "Not authorized to access this address",
+          message:
+            "Not authorized to access this address",
         });
       }
 
@@ -223,6 +232,7 @@ export const getAddressById = asyncHandler(
 export const createAddress = asyncHandler(
   async (req, res) => {
     const {
+      label = "Home",
       fullName,
       line1,
       line2,
@@ -234,7 +244,16 @@ export const createAddress = asyncHandler(
       isDefault = false,
     } = req.body;
 
-    if (!fullName || !line1 || !city || !country) {
+    if (
+      typeof fullName !== "string" ||
+      typeof line1 !== "string" ||
+      typeof city !== "string" ||
+      typeof country !== "string" ||
+      !fullName.trim() ||
+      !line1.trim() ||
+      !city.trim() ||
+      !country.trim()
+    ) {
       return res.status(400).json({
         success: false,
         message:
@@ -245,15 +264,31 @@ export const createAddress = asyncHandler(
     try {
       const address = await Address.create({
         userId: req.user.id,
-        fullName,
-        line1,
-        line2,
-        city,
-        region,
-        postalCode,
-        country,
-        phone,
-        isDefault,
+        label:
+          typeof label === "string"
+            ? label.trim() || "Home"
+            : "Home",
+        fullName: fullName.trim(),
+        line1: line1.trim(),
+        line2:
+          typeof line2 === "string"
+            ? line2.trim() || null
+            : null,
+        city: city.trim(),
+        region:
+          typeof region === "string"
+            ? region.trim() || null
+            : null,
+        postalCode:
+          typeof postalCode === "string"
+            ? postalCode.trim() || null
+            : null,
+        country: country.trim(),
+        phone:
+          typeof phone === "string"
+            ? phone.trim() || null
+            : null,
+        isDefault: Boolean(isDefault),
       });
 
       return res.status(201).json({
@@ -294,17 +329,48 @@ export const updateAddress = asyncHandler(
         });
       }
 
-      if (Number(address.user_id) !== Number(req.user.id)) {
+      if (
+        Number(address.user_id) !== Number(req.user.id)
+      ) {
         return res.status(403).json({
           success: false,
-          message: "Not authorized to update this address",
+          message:
+            "Not authorized to update this address",
         });
       }
 
-      const updatedAddress = await Address.update(
-        id,
-        req.body
-      );
+      const {
+        label,
+        fullName,
+        phone,
+        line1,
+        line2,
+        city,
+        region,
+        postalCode,
+        country,
+        isDefault,
+      } = req.body;
+
+      const updatedAddress = await Address.update(id, {
+        label,
+        fullName,
+        phone,
+        line1,
+        line2,
+        city,
+        region,
+        postalCode,
+        country,
+        isDefault,
+      });
+
+      if (!updatedAddress) {
+        return res.status(404).json({
+          success: false,
+          message: "Address could not be updated",
+        });
+      }
 
       return res.status(200).json({
         success: true,
@@ -344,10 +410,13 @@ export const deleteAddress = asyncHandler(
         });
       }
 
-      if (Number(address.user_id) !== Number(req.user.id)) {
+      if (
+        Number(address.user_id) !== Number(req.user.id)
+      ) {
         return res.status(403).json({
           success: false,
-          message: "Not authorized to delete this address",
+          message:
+            "Not authorized to delete this address",
         });
       }
 
@@ -391,17 +460,29 @@ export const setDefaultAddress = asyncHandler(
         });
       }
 
-      if (Number(address.user_id) !== Number(req.user.id)) {
+      if (
+        Number(address.user_id) !== Number(req.user.id)
+      ) {
         return res.status(403).json({
           success: false,
-          message: "Not authorized to modify this address",
+          message:
+            "Not authorized to modify this address",
         });
       }
 
+      // userId first, addressId second
       const updatedAddress = await Address.setDefault(
-        id,
-        req.user.id
+        req.user.id,
+        id
       );
+
+      if (!updatedAddress) {
+        return res.status(404).json({
+          success: false,
+          message:
+            "Address could not be set as default",
+        });
+      }
 
       return res.status(200).json({
         success: true,

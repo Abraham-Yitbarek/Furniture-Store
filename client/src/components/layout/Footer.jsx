@@ -1,195 +1,255 @@
-const Footer = () => {
-  const currentYear = new Date().getFullYear();
+
+import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext.jsx";
+import {
+  ArrowUpRight,
+  MoveUpRight,
+  ArrowRight,
+  Sparkles,
+} from "lucide-react";
+import { FaInstagram, FaFacebookF } from "react-icons/fa";
+
+function Footer() {
+  const { user } = useAuth();
+  const isAuthenticated = !!user;
+
+  const guestColumns = [
+    {
+      title: "Discover",
+      links: [
+        { label: "Explore Categories", href: "/#categories", isAnchor: true },
+        { label: "Featured Furniture", href: "/#featured", isAnchor: true },
+        { label: "About Fernwood", href: "/#about", isAnchor: true },
+      ],
+    },
+    {
+      title: "Get in touch",
+      links: [{ label: "Contact Us", href: "/contact" }],
+    },
+    {
+      title: "Your Account",
+      links: [
+        { label: "Sign In", href: "/login" },
+        { label: "Create Account", href: "/register" },
+      ],
+    },
+  ];
+
+  const customerColumns = [
+    {
+      title: "Explore",
+      links: [
+        { label: "Shop Furniture", href: "/products" },
+        { label: "My Wishlist", href: "/wishlist" },
+        { label: "Shopping Cart", href: "/cart" },
+      ],
+    },
+    {
+      title: "Your Account",
+      links: [
+        { label: "My Profile", href: "/profile" },
+        { label: "My Orders", href: "/orders" },
+      ],
+    },
+    {
+      title: "Support",
+      links: [{ label: "Contact Us", href: "/contact" }],
+    },
+  ];
+
+  const columns = isAuthenticated ? customerColumns : guestColumns;
 
   return (
-    <footer className="bg-[#031008] text-white">
-      <div className="mx-auto max-w-7xl px-6 pt-16 pb-8 sm:px-8 lg:px-10">
+    <footer className="relative overflow-hidden bg-[#211B16] text-white">
 
-        {/* Main Footer */}
-        <div className="grid gap-12 md:grid-cols-2 lg:grid-cols-3">
+      {/* BACKGROUND DECORATION */}
+      <div className="pointer-events-none absolute -right-40 -top-40 h-[500px] w-[500px] rounded-full border border-white/[0.04]" />
+      <div className="pointer-events-none absolute -right-20 -top-20 h-[350px] w-[350px] rounded-full border border-white/[0.04]" />
+      <div className="pointer-events-none absolute bottom-0 left-0 h-80 w-80 rounded-full bg-[#A17C50]/[0.05] blur-3xl" />
 
-          {/* Brand */}
-          <div>
-            <a
-              href="/"
-              className="inline-block text-3xl font-bold tracking-wider"
-            >
-              Fernwood<span className="text-[#A3B18A]">.</span>
-            </a>
+      <div className="relative mx-auto max-w-[1500px] px-6 sm:px-10 lg:px-16">
 
-            <p className="mt-5 max-w-sm text-sm leading-7 text-gray-400">
-              Thoughtfully designed furniture that brings comfort,
-              elegance, and character into every living space.
-            </p>
+        {/* TOP EDITORIAL SECTION */}
+        <div className="relative border-b border-white/10 py-20 sm:py-24 lg:py-28">
 
-            {/* Social Media */}
-            <div className="mt-7 flex items-center gap-3">
-              <a
-                href="https://facebook.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Facebook"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-sm font-semibold text-gray-300 transition hover:border-[#A3B18A] hover:bg-[#A3B18A] hover:text-[#031008]"
-              >
-                f
-              </a>
+          <div className="pointer-events-none absolute right-0 top-8 hidden select-none font-serif text-[240px] font-bold leading-none tracking-tighter text-white/[0.025] xl:block">
+            F.
+          </div>
 
-              <a
-                href="https://instagram.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Instagram"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-lg text-gray-300 transition hover:border-[#A3B18A] hover:bg-[#A3B18A] hover:text-[#031008]"
-              >
-                ◎
-              </a>
+          <div className="relative z-10">
 
-              <a
-                href="https://twitter.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="X"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 text-sm font-semibold text-gray-300 transition hover:border-[#A3B18A] hover:bg-[#A3B18A] hover:text-[#031008]"
-              >
-                𝕏
-              </a>
+            <div className="mb-7 flex items-center gap-3">
+              <span className="h-px w-10 bg-[#A17C50]" />
+              <Sparkles size={14} className="text-[#C49A6C]" />
+              <span className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#C49A6C]">
+                The Fernwood experience
+              </span>
             </div>
-          </div>
 
-          {/* Customer Support */}
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-[0.15em] text-white">
-              Customer Support
-            </h3>
+            <div className="flex flex-col justify-between gap-10 lg:flex-row lg:items-end">
 
-            <p className="mt-5 max-w-xs text-sm leading-7 text-gray-400">
-              Have a question or need assistance? We're here to help
-              you find the right furniture for your space.
-            </p>
+              <div>
+                <h2 className="max-w-4xl text-5xl font-semibold leading-[1.08] tracking-[-0.045em] sm:text-6xl lg:text-7xl xl:text-8xl">
+                  Make room for
+                  <br />
+                  <span className="font-serif font-normal italic text-[#C49A6C]">
+                    beautiful living.
+                  </span>
+                </h2>
 
-            <a
-              href="mailto:info@fernwood.com"
-              className="mt-5 inline-block text-sm text-[#A3B18A] transition hover:text-white"
-            >
-              Get in touch →
-            </a>
-          </div>
+                <p className="mt-7 max-w-lg text-sm leading-8 text-[#AAA198] sm:text-base">
+                  Thoughtfully selected furniture, timeless design, and
+                  everyday comfort. Discover pieces that make your space
+                  feel like home.
+                </p>
+              </div>
 
-          {/* Contact Information */}
-          <div>
-            <h3 className="text-sm font-semibold uppercase tracking-[0.15em] text-white">
-              Contact Information
-            </h3>
-
-            <ul className="mt-5 space-y-5">
-
-              <li className="flex items-start gap-3">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={1.6}
-                  stroke="currentColor"
-                  className="mt-0.5 h-5 w-5 shrink-0 text-[#A3B18A]"
+              {isAuthenticated ? (
+                <Link
+                  to="/products"
+                  className="group inline-flex w-fit shrink-0 items-center gap-5 border border-white/20 px-6 py-4 text-xs font-bold uppercase tracking-[0.13em] transition duration-300 hover:border-[#A17C50] hover:bg-[#A17C50]"
                 >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25H4.5a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0-9.75 6.75L2.25 6.75"
-                  />
-                </svg>
-
+                  Continue shopping
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 transition duration-300 group-hover:rotate-45 group-hover:bg-white/20">
+                    <ArrowUpRight size={18} />
+                  </span>
+                </Link>
+              ) : (
                 <a
-                  href="mailto:info@fernwood.com"
-                  className="text-sm text-gray-400 transition hover:text-white"
+                  href="/#featured"
+                  className="group inline-flex w-fit shrink-0 items-center gap-5 border border-white/20 px-6 py-4 text-xs font-bold uppercase tracking-[0.13em] transition duration-300 hover:border-[#A17C50] hover:bg-[#A17C50]"
                 >
-                  info@fernwood.com
+                  Discover Fernwood
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 transition duration-300 group-hover:rotate-45 group-hover:bg-white/20">
+                    <ArrowUpRight size={18} />
+                  </span>
                 </a>
-              </li>
-
-              <li className="flex items-start gap-3">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={1.6}
-                  stroke="currentColor"
-                  className="mt-0.5 h-5 w-5 shrink-0 text-[#A3B18A]"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372a1.5 1.5 0 0 0-1.064-1.436l-4.426-1.36a1.5 1.5 0 0 0-1.5.357l-.97.97a12.035 12.035 0 0 1-5.249-5.249l.97-.97a1.5 1.5 0 0 0 .357-1.5l-1.36-4.426A1.5 1.5 0 0 0 7.07 3.75H5.75A2.25 2.25 0 0 0 3.5 6v.75"
-                  />
-                </svg>
-
-                <a
-                  href="tel:+251900000000"
-                  className="text-sm text-gray-400 transition hover:text-white"
-                >
-                  +251 900 000 000
-                </a>
-              </li>
-
-              <li className="flex items-start gap-3">
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth={1.6}
-                  stroke="currentColor"
-                  className="mt-0.5 h-5 w-5 shrink-0 text-[#A3B18A]"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
-                  />
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z"
-                  />
-                </svg>
-
-                <span className="text-sm leading-6 text-gray-400">
-                  Addis Ababa, Ethiopia
-                </span>
-              </li>
-            </ul>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Divider */}
-        <div className="my-12 border-t border-white/10" />
+        {/* MAIN FOOTER CONTENT */}
+        <div className="grid gap-14 border-b border-white/10 py-16 sm:grid-cols-2 lg:grid-cols-12 lg:gap-10 lg:py-20">
 
-        {/* Bottom Footer */}
-        <div className="flex flex-col items-center justify-between gap-5 sm:flex-row">
+          {/* BRAND INFORMATION */}
+          <div className="lg:col-span-5">
 
-          <p className="text-center text-xs text-gray-500 sm:text-left">
-            © {currentYear} Fernwood Furniture. All rights reserved.
-          </p>
-
-          <div className="flex items-center gap-6">
-            <a
-              href="/privacy"
-              className="text-xs text-gray-500 transition hover:text-white"
+            <Link
+              to={isAuthenticated ? "/home" : "/"}
+              className="group inline-flex items-center"
             >
-              Privacy Policy
-            </a>
+              <span className="text-3xl font-extrabold tracking-[0.16em] transition duration-300 group-hover:text-[#C49A6C]">
+                FERNWOOD<span className="text-[#C49A6C]">.</span>
+              </span>
+            </Link>
 
-            <a
-              href="/terms"
-              className="text-xs text-gray-500 transition hover:text-white"
-            >
-              Terms & Conditions
-            </a>
+            <p className="mt-6 max-w-sm text-sm leading-8 text-[#AAA198]">
+              Furniture for modern living. Thoughtfully designed pieces
+              that bring comfort, character, and timeless beauty into
+              your home.
+            </p>
+
+            <div className="mt-8">
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-[0.2em] text-[#C49A6C]">
+                Follow our journey
+              </p>
+
+              <div className="flex gap-3">
+                <a
+                  href="https://www.instagram.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-[#D0C9C0] transition duration-300 hover:-translate-y-1 hover:border-[#A17C50] hover:bg-[#A17C50] hover:text-white"
+                >
+                  <FaInstagram size={18} />
+                </a>
+
+                <a
+                  href="https://www.facebook.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Facebook"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-[#D0C9C0] transition duration-300 hover:-translate-y-1 hover:border-[#A17C50] hover:bg-[#A17C50] hover:text-white"
+                >
+                  <FaFacebookF size={16} />
+                </a>
+              </div>
+            </div>
           </div>
 
+          {/* NAVIGATION COLUMNS */}
+          {columns.map((column, index) => (
+            <div
+              key={column.title}
+              className="lg:col-span-2"
+            >
+              <div className="mb-7 flex items-center gap-3">
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#C49A6C]">
+                  {column.title}
+                </span>
+                <span className="h-px flex-1 bg-white/10" />
+              </div>
+
+              <div className="flex flex-col gap-5">
+                {column.links.map((link) =>
+                  link.isAnchor ? (
+                    <a
+                      key={link.label}
+                      href={link.href}
+                      className="group flex w-fit items-center gap-2 text-sm text-[#C8C0B6] transition duration-300 hover:translate-x-1 hover:text-white"
+                    >
+                      {link.label}
+                      <ArrowUpRight
+                        size={13}
+                        className="opacity-0 transition duration-300 group-hover:opacity-100"
+                      />
+                    </a>
+                  ) : (
+                    <Link
+                      key={link.label}
+                      to={link.href}
+                      className="group flex w-fit items-center gap-2 text-sm text-[#C8C0B6] transition duration-300 hover:translate-x-1 hover:text-white"
+                    >
+                      {link.label}
+                      <ArrowUpRight
+                        size={13}
+                        className="opacity-0 transition duration-300 group-hover:opacity-100"
+                      />
+                    </Link>
+                  )
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* BOTTOM BAR */}
+        <div className="flex flex-col justify-between gap-6 py-8 sm:flex-row sm:items-center">
+
+          <div>
+            <p className="text-xs tracking-wide text-[#817970]">
+              © {new Date().getFullYear()} Fernwood Furniture.
+              All rights reserved.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            className="group flex w-fit items-center gap-4 text-[10px] font-bold uppercase tracking-[0.18em] text-[#C8C0B6] transition duration-300 hover:text-[#C49A6C]"
+          >
+            Back to top
+
+            <span className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 transition duration-300 group-hover:-translate-y-1 group-hover:border-[#A17C50] group-hover:bg-[#A17C50] group-hover:text-white">
+              <MoveUpRight size={15} />
+            </span>
+          </button>
         </div>
       </div>
     </footer>
   );
-};
+}
 
 export default Footer;

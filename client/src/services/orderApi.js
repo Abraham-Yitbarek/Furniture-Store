@@ -1,97 +1,62 @@
-import api from "./api";
 
-/*
-|--------------------------------------------------------------------------
-| Order API
-|--------------------------------------------------------------------------
-| Handles all customer order-related API requests.
-|
-| Backend route:
-|   /api/orders
-|
-| Used by:
-|   Checkout.jsx
-|   Orders.jsx
-|   OrderDetails.jsx
-|--------------------------------------------------------------------------
-*/
+import axios from "axios";
 
-/*
-|--------------------------------------------------------------------------
-| Create Order
-|--------------------------------------------------------------------------
-| Creates a new order for the authenticated customer.
-|
-| POST /api/orders
-|
-| Example data:
-|
-| {
-|   customer: {
-|     first_name: "Abraham",
-|     last_name: "Yitbarek",
-|     email: "customer@example.com",
-|     phone: "+251900000000"
-|   },
-|
-|   shipping_address: {
-|     address: "Bole Road",
-|     city: "Addis Ababa",
-|     country: "Ethiopia"
-|   },
-|
-|   billing_address: {
-|     address: "Bole Road",
-|     city: "Addis Ababa",
-|     country: "Ethiopia"
-|   },
-|
-|   payment_method: "cash_on_delivery",
-|
-|   items: [
-|     {
-|       product_id: 10,
-|       variant_id: 5,
-|       quantity: 1,
-|       price: 2500
-|     }
-|   ],
-|
-|   subtotal: 2500,
-|   shipping_cost: 300,
-|   total_amount: 2800
-| }
-|--------------------------------------------------------------------------
-*/
+const API_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-export const createOrder = (orderData) => {
-  return api.post("/orders", orderData);
+const orderApi = axios.create({
+  baseURL: `${API_URL}/orders`,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
+
+// Attach authentication token
+orderApi.interceptors.request.use(
+  (config) => {
+    const stored = localStorage.getItem("fernwood_user");
+
+    if (stored) {
+      try {
+        const userData = JSON.parse(stored);
+
+        if (userData.token) {
+          config.headers.Authorization = `Bearer ${userData.token}`;
+        }
+      } catch (error) {
+        console.error("Authentication data error:", error);
+      }
+    }
+
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
+
+// Get customer's orders
+export const getCustomerOrders = async () => {
+  try {
+    const { data } = await orderApi.get("/");
+    return Array.isArray(data) ? data : data.orders || [];
+  } catch (error) {
+    console.error(
+      "Get customer orders failed:",
+      error.response?.data || error.message
+    );
+    throw error;
+  }
 };
 
-/*
-|--------------------------------------------------------------------------
-| Get Customer Orders
-|--------------------------------------------------------------------------
-| Gets all orders belonging to the authenticated customer.
-|
-| GET /api/orders
-|--------------------------------------------------------------------------
-*/
-
-export const getOrders = () => {
-  return api.get("/orders");
+// Get a specific order
+export const getOrderById = async (orderId) => {
+  const { data } = await orderApi.get(`/${orderId}`);
+  return data;
 };
 
-/*
-|--------------------------------------------------------------------------
-| Get Order By ID
-|--------------------------------------------------------------------------
-| Gets details for one specific order.
-|
-| GET /api/orders/:id
-|--------------------------------------------------------------------------
-*/
-
-export const getOrderById = (id) => {
-  return api.get(`/orders/${id}`);
+// Cancel an order
+export const cancelOrder = async (orderId) => {
+  const { data } = await orderApi.put(`/${orderId}/cancel`);
+  return data;
 };
+
+export default orderApi;

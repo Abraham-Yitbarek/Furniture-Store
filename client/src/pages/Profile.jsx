@@ -1,507 +1,749 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronRight,
+  Clock3,
+  Edit3,
+  House,
+  LoaderCircle,
+  LogOut,
+  Mail,
+  MapPin,
+  Package,
+  PackageCheck,
+  Phone,
+  Plus,
+  Save,
+  ShieldCheck,
+  ShoppingBag,
+  Trash2,
+  User,
+  UserRound,
+  Wallet,
+  X,
+} from "lucide-react";
+
+import CustomerNavbar from "../components/layout/CustomerNavbar.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
-
-import Input from "../components/common/Input";
-import Button from "../components/common/Button";
-import Loader from "../components/common/Loader";
-import ErrorMessage from "../components/common/ErrorMessage";
-import PageHero from "../components/common/PageHero";
-
-import { pageHeroImages } from "../data/pageHeroImages";
 
 import {
   getCustomerProfile,
   updateCustomerProfile,
   getCustomerAddresses,
-  addCustomerAddress,
+  createCustomerAddress,
   updateCustomerAddress,
   deleteCustomerAddress,
-} from "../services/customerApi";
+  setDefaultCustomerAddress,
+} from "../services/customerApi.js";
 
-const Profile = () => {
+import { getCustomerOrders } from "../services/orderApi.js";
+
+const emptyAddress = {
+  label: "Home",
+  fullName: "",
+  phone: "",
+  line1: "",
+  line2: "",
+  city: "",
+  region: "",
+  postalCode: "",
+  country: "",
+  isDefault: false,
+};
+
+const tabs = [
+  { id: "overview", label: "Overview", icon: House },
+  { id: "personal", label: "Personal information", icon: UserRound },
+  { id: "addresses", label: "My addresses", icon: MapPin },
+  { id: "orders", label: "My orders", icon: Package },
+];
+
+const formatPrice = (value) =>
+  new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 2,
+  }).format(Number(value) || 0);
+
+const formatDate = (value) => {
+  if (!value) return "Date unavailable";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
+
+const getInitials = (firstName = "", lastName = "") => {
+  const first = firstName.trim().charAt(0);
+  const last = lastName.trim().charAt(0);
+
+  return `${first}${last}`.toUpperCase() || "FW";
+};
+
+const normalizeAddress = (address = {}) => ({
+  ...emptyAddress,
+  ...address,
+  fullName: address.fullName ?? address.full_name ?? "",
+  postalCode: address.postalCode ?? address.postal_code ?? "",
+  isDefault: Boolean(address.isDefault ?? address.is_default),
+});
+
+const getOrderStatus = (status = "") => {
+  const normalized = String(status).toLowerCase();
+
+  if (["delivered", "completed"].includes(normalized)) {
+    return {
+      label: "Delivered",
+      className: "bg-emerald-50 text-emerald-700 border-emerald-100",
+      dot: "bg-emerald-500",
+    };
+  }
+
+  if (["cancelled", "canceled"].includes(normalized)) {
+    return {
+      label: "Cancelled",
+      className: "bg-red-50 text-red-700 border-red-100",
+      dot: "bg-red-500",
+    };
+  }
+
+  if (["shipped", "out_for_delivery"].includes(normalized)) {
+    return {
+      label: "On its way",
+      className: "bg-blue-50 text-blue-700 border-blue-100",
+      dot: "bg-blue-500",
+    };
+  }
+
+  if (["processing", "confirmed"].includes(normalized)) {
+    return {
+      label: "Processing",
+      className: "bg-amber-50 text-amber-700 border-amber-100",
+      dot: "bg-amber-500",
+    };
+  }
+
+  return {
+    label: status ? status.replaceAll("_", " ") : "Pending",
+    className: "bg-stone-100 text-stone-600 border-stone-200",
+    dot: "bg-stone-400",
+  };
+};
+
+const getOrderId = (order) =>
+  order?.order_number || order?.orderNumber || order?.id || "—";
+
+const getOrderTotal = (order) =>
+  order?.total_price ?? order?.totalPrice ?? order?.total ?? 0;
+
+const getOrderDate = (order) =>
+  order?.created_at || order?.createdAt || order?.order_date;
+
+function SectionHeading({ eyebrow, title, description, action }) {
+  return (
+    <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.28em] text-[#A17C50]">
+          {eyebrow}
+        </p>
+        <h2 className="font-serif text-3xl font-medium tracking-tight text-[#211B16] sm:text-[2.45rem]">
+          {title}
+        </h2>
+        {description && (
+          <p className="mt-2 max-w-xl text-sm leading-6 text-[#8B8177]">
+            {description}
+          </p>
+        )}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon, title, description, action }) {
+  return (
+    <div className="flex min-h-[270px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#DED3C6] bg-[#FCFAF7] px-6 py-12 text-center">
+      <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#F0E7DC] text-[#8B5E3C]">
+        <Icon size={27} strokeWidth={1.5} />
+      </div>
+      <h3 className="font-serif text-2xl text-[#211B16]">{title}</h3>
+      <p className="mt-2 max-w-sm text-sm leading-6 text-[#8B8177]">
+        {description}
+      </p>
+      {action && <div className="mt-6">{action}</div>}
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, note }) {
+  return (
+    <div className="group relative overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white p-5 transition duration-300 hover:-translate-y-1 hover:border-[#C9AE91] hover:shadow-[0_15px_35px_rgba(53,39,25,0.07)] sm:p-6">
+      <div className="absolute -right-5 -top-5 h-24 w-24 rounded-full bg-[#F8F3EC] transition-transform duration-500 group-hover:scale-125" />
+      <div className="relative flex items-start justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#9A8D80]">
+            {label}
+          </p>
+          <p className="mt-3 font-serif text-3xl font-medium tracking-tight text-[#211B16] sm:text-4xl">
+            {value}
+          </p>
+          <p className="mt-2 text-xs text-[#A0968B]">{note}</p>
+        </div>
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F2EADF] text-[#8B5E3C]">
+          <Icon size={20} strokeWidth={1.6} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field({ label, value, onChange, placeholder, type = "text" }) {
+  return (
+    <label className="block">
+      <span className="mb-2 block text-[10px] font-bold uppercase tracking-[0.17em] text-[#76695D]">
+        {label}
+      </span>
+      <input
+        type={type}
+        value={value ?? ""}
+        onChange={onChange}
+        placeholder={placeholder || `Enter ${label.toLowerCase()}`}
+        className="w-full rounded-xl border border-[#E8E0D6] bg-[#FCFAF7] px-4 py-3.5 text-sm text-[#211B16] outline-none transition placeholder:text-[#B5AAA0] focus:border-[#A17C50] focus:bg-white focus:ring-4 focus:ring-[#A17C50]/10"
+      />
+    </label>
+  );
+}
+
+function AddressCard({ address, onEdit, onDelete, onSetDefault }) {
+  return (
+    <article className="group relative overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white p-5 transition duration-300 hover:border-[#C9AE91] hover:shadow-[0_15px_35px_rgba(53,39,25,0.06)] sm:p-6">
+      <div className="absolute right-0 top-0 h-24 w-24 rounded-bl-[70px] bg-[#FAF6F0] transition-all duration-300 group-hover:h-28 group-hover:w-28" />
+
+      <div className="relative flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F1E9DE] text-[#8B5E3C]">
+            <MapPin size={19} />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-[#211B16]">
+                {address.label || "Address"}
+              </h3>
+              {address.isDefault && (
+                <span className="rounded-full border border-[#D8C3A9] bg-[#F8F2E9] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.13em] text-[#8B5E3C]">
+                  Default
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-[#9A8D80]">Delivery address</p>
+          </div>
+        </div>
+
+        <div className="relative flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label="Edit address"
+            className="rounded-lg p-2 text-[#8B8177] transition hover:bg-[#F4EEE6] hover:text-[#6D452B]"
+          >
+            <Edit3 size={16} />
+          </button>
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label="Delete address"
+            className="rounded-lg p-2 text-[#A0968B] transition hover:bg-red-50 hover:text-red-600"
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </div>
+
+      <div className="relative mt-6 space-y-2.5 border-t border-[#F0EBE5] pt-5 text-sm text-[#6F655B]">
+        <p className="font-semibold text-[#30271F]">{address.fullName}</p>
+        <p>{address.line1}</p>
+        {address.line2 && <p>{address.line2}</p>}
+        <p>
+          {[address.city, address.region, address.postalCode]
+            .filter(Boolean)
+            .join(", ")}
+        </p>
+        <p>{address.country}</p>
+        {address.phone && (
+          <p className="flex items-center gap-2 pt-1 text-xs text-[#918579]">
+            <Phone size={13} />
+            {address.phone}
+          </p>
+        )}
+      </div>
+
+      {!address.isDefault && (
+        <button
+          type="button"
+          onClick={onSetDefault}
+          className="relative mt-5 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#8B5E3C] transition hover:gap-3 hover:text-[#211B16]"
+        >
+          Make default <ArrowRight size={13} />
+        </button>
+      )}
+    </article>
+  );
+}
+
+function AddressModal({
+  open,
+  onClose,
+  addressForm,
+  setAddressForm,
+  onSubmit,
+  saving,
+  editing,
+}) {
+  if (!open) return null;
+
+  const updateField = (field, value) => {
+    setAddressForm((previous) => ({ ...previous, [field]: value }));
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#17120E]/65 px-4 py-8 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="my-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-white/20 bg-[#FCFAF7] shadow-2xl">
+        <div className="relative overflow-hidden bg-[#211B16] px-6 py-7 text-white sm:px-9">
+          <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border border-white/10" />
+          <div className="absolute -right-3 -top-10 h-36 w-36 rounded-full border border-white/10" />
+
+          <div className="relative flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#C49A6C]">
+                Your delivery details
+              </p>
+              <h3 className="mt-2 font-serif text-3xl">
+                {editing ? "Edit address" : "Add a new address"}
+              </h3>
+              <p className="mt-2 text-sm text-white/55">
+                Keep your delivery information up to date.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-full border border-white/15 p-2.5 text-white/70 transition hover:bg-white/10 hover:text-white"
+              aria-label="Close address form"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-5 p-6 sm:p-9">
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field
+              label="Address label"
+              value={addressForm.label}
+              onChange={(e) => updateField("label", e.target.value)}
+              placeholder="Home, Office..."
+            />
+            <Field
+              label="Full name"
+              value={addressForm.fullName}
+              onChange={(e) => updateField("fullName", e.target.value)}
+            />
+            <Field
+              label="Phone number"
+              value={addressForm.phone}
+              onChange={(e) => updateField("phone", e.target.value)}
+            />
+            <Field
+              label="Country"
+              value={addressForm.country}
+              onChange={(e) => updateField("country", e.target.value)}
+            />
+            <div className="sm:col-span-2">
+              <Field
+                label="Address line 1"
+                value={addressForm.line1}
+                onChange={(e) => updateField("line1", e.target.value)}
+                placeholder="Street address"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Field
+                label="Address line 2 (optional)"
+                value={addressForm.line2}
+                onChange={(e) => updateField("line2", e.target.value)}
+                placeholder="Apartment, suite, unit..."
+              />
+            </div>
+            <Field
+              label="City"
+              value={addressForm.city}
+              onChange={(e) => updateField("city", e.target.value)}
+            />
+            <Field
+              label="Region / State"
+              value={addressForm.region}
+              onChange={(e) => updateField("region", e.target.value)}
+            />
+            <Field
+              label="Postal code"
+              value={addressForm.postalCode}
+              onChange={(e) => updateField("postalCode", e.target.value)}
+            />
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-[#E9E2D8] bg-white px-4 py-3.5">
+            <input
+              type="checkbox"
+              checked={Boolean(addressForm.isDefault)}
+              onChange={(e) => updateField("isDefault", e.target.checked)}
+              className="h-4 w-4 accent-[#8B5E3C]"
+            />
+            <span className="text-sm text-[#5F554B]">
+              Set as my default delivery address
+            </span>
+          </label>
+
+          <div className="flex flex-col-reverse gap-3 border-t border-[#EAE3DA] pt-5 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-[#DED4C8] px-6 py-3 text-xs font-bold uppercase tracking-[0.13em] text-[#76695D] transition hover:bg-[#F4EEE6]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#211B16] px-7 py-3 text-xs font-bold uppercase tracking-[0.13em] text-white transition hover:bg-[#493526] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {saving ? (
+                <LoaderCircle size={16} className="animate-spin" />
+              ) : (
+                <Save size={15} />
+              )}
+              {editing ? "Save changes" : "Save address"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function Profile() {
+  const { logout } = useAuth();
   const navigate = useNavigate();
-  const { user, updateUser, changePassword } = useAuth();
 
-  const [profile, setProfile] = useState(null);
-  const [addresses, setAddresses] = useState([]);
-
+  const [activeTab, setActiveTab] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [savingProfile, setSavingProfile] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
 
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
-
-  const [editingAddressId, setEditingAddressId] = useState(null);
-  const [showAddressForm, setShowAddressForm] = useState(false);
-
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
+  const [profile, setProfile] = useState(null);
   const [profileForm, setProfileForm] = useState({
-    firstName: "",
-    lastName: "",
+    first_name: "",
+    last_name: "",
     email: "",
     phone: "",
   });
 
-  const [passwordForm, setPasswordForm] = useState({
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
+  const [addresses, setAddresses] = useState([]);
+  const [orders, setOrders] = useState([]);
 
-  const [addressForm, setAddressForm] = useState({
-    address: "",
-    city: "",
-    country: "Ethiopia",
-    postalCode: "",
-  });
+  const [addressModalOpen, setAddressModalOpen] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState(null);
+  const [addressForm, setAddressForm] = useState({ ...emptyAddress });
 
-  const [profileErrors, setProfileErrors] = useState({});
-  const [passwordErrors, setPasswordErrors] = useState({});
-  const [addressErrors, setAddressErrors] = useState({});
-  const [isEditingPassword, setIsEditingPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  // ============================================================
-  // Profile form helpers
-  // ============================================================
-
-  const getProfileFormData = (profileData) => {
-    const fullName = profileData?.name?.trim() || "";
-
-    const nameParts = fullName
-      ? fullName.split(/\s+/)
-      : [];
-
-    return {
-      firstName:
-        profileData?.first_name ||
-        profileData?.firstName ||
-        nameParts[0] ||
-        "",
-
-      lastName:
-        profileData?.last_name ||
-        profileData?.lastName ||
-        nameParts.slice(1).join(" ") ||
-        "",
-
-      email: profileData?.email || "",
-
-      phone:
-        profileData?.address_phone ||
-        profileData?.phone ||
-        "",
-    };
+  const showSuccess = (message) => {
+    setError("");
+    setSuccess(message);
   };
 
-  // ============================================================
-  // Load profile and addresses
-  // ============================================================
+  const showError = (message) => {
+    setSuccess("");
+    setError(message);
+  };
 
-  useEffect(() => {
-    if (!user) {
-      navigate("/login", {
-        state: {
-          from: "/profile",
-        },
+  const loadPageData = useCallback(async () => {
+    setLoading(true);
+    setError("");
+
+    try {
+      const results = await Promise.allSettled([
+        getCustomerProfile(),
+        getCustomerAddresses(),
+        getCustomerOrders(),
+      ]);
+
+      const profileResult = results[0];
+      const addressResult = results[1];
+      const orderResult = results[2];
+
+      if (profileResult.status === "rejected") {
+        throw profileResult.reason;
+      }
+
+      const profileResponse = profileResult.value;
+      const customer =
+        profileResponse?.customer ||
+        profileResponse?.data?.customer ||
+        profileResponse?.data ||
+        profileResponse;
+
+      setProfile(customer);
+
+      setProfileForm({
+        first_name: customer?.first_name || "",
+        last_name: customer?.last_name || "",
+        email: customer?.email || "",
+        phone: customer?.address_phone || customer?.phone || "",
       });
 
-      return;
-    }
+      if (addressResult.status === "fulfilled") {
+        const addressResponse = addressResult.value;
+        const addressList =
+          addressResponse?.addresses ||
+          addressResponse?.data?.addresses ||
+          addressResponse?.data ||
+          addressResponse ||
+          [];
 
-    loadProfile();
-  }, [user, navigate]);
+        setAddresses(
+          Array.isArray(addressList)
+            ? addressList.map(normalizeAddress)
+            : []
+        );
+      } else {
+        setAddresses([]);
+      }
 
-  const loadProfile = async () => {
-    try {
-      setLoading(true);
-      setError("");
+      if (orderResult.status === "fulfilled") {
+        const orderResponse = orderResult.value;
+        const orderList =
+          orderResponse?.orders ||
+          orderResponse?.data?.orders ||
+          orderResponse?.data ||
+          orderResponse ||
+          [];
 
-      const [profileResponse, addressesResponse] =
-        await Promise.all([
-          getCustomerProfile(),
-          getCustomerAddresses(),
-        ]);
-
-      const profileData =
-        profileResponse.data?.customer ||
-        profileResponse.data?.user ||
-        profileResponse.data;
-
-      const addressData = addressesResponse.data;
-
-      const addressList = Array.isArray(addressData)
-        ? addressData
-        : Array.isArray(addressData?.addresses)
-        ? addressData.addresses
-        : [];
-
-      setProfile(profileData);
-      setAddresses(addressList);
-
-      setProfileForm(getProfileFormData(profileData));
+        setOrders(Array.isArray(orderList) ? orderList : []);
+      } else {
+        setOrders([]);
+      }
     } catch (err) {
-      console.error("Failed to load profile:", err);
-
+      console.error("Load profile error:", err);
       setError(
-        err.response?.data?.message ||
-          "Failed to load your profile."
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't load your profile. Please try again."
       );
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  // ============================================================
-  // Profile information
-  // ============================================================
+  useEffect(() => {
+    loadPageData();
+  }, [loadPageData]);
 
-  const handleProfileChange = (event) => {
-    const { name, value } = event.target;
+  const fullName = useMemo(() => {
+    const first = profileForm.first_name?.trim();
+    const last = profileForm.last_name?.trim();
 
-    setProfileForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
+    return [first, last].filter(Boolean).join(" ") || "Fernwood customer";
+  }, [profileForm.first_name, profileForm.last_name]);
 
-    setProfileErrors((current) => ({
-      ...current,
-      [name]: "",
-    }));
+  const initials = useMemo(
+    () => getInitials(profileForm.first_name, profileForm.last_name),
+    [profileForm.first_name, profileForm.last_name]
+  );
 
-    setError("");
-    setSuccess("");
-  };
+  const totalSpent = useMemo(
+    () =>
+      orders.reduce(
+        (total, order) => total + Number(getOrderTotal(order) || 0),
+        0
+      ),
+    [orders]
+  );
 
-  const handleEditProfile = () => {
-    setProfileForm(getProfileFormData(profile));
-    setProfileErrors({});
-    setError("");
-    setSuccess("");
-    setIsEditingProfile(true);
-  };
+  const pendingOrders = useMemo(
+    () =>
+      orders.filter(
+        (order) =>
+          !["delivered", "completed", "cancelled", "canceled"].includes(
+            String(order.status || "").toLowerCase()
+          )
+      ).length,
+    [orders]
+  );
 
-  const handleCancelProfileEdit = () => {
-    setProfileForm(getProfileFormData(profile));
-    setProfileErrors({});
-    setIsEditingProfile(false);
-    setError("");
-  };
+  const defaultAddress = useMemo(
+    () => addresses.find((address) => address.isDefault) || addresses[0],
+    [addresses]
+  );
 
-  const validateProfile = () => {
-    const errors = {};
+  const recentOrders = useMemo(
+    () =>
+      [...orders]
+        .sort(
+          (a, b) =>
+            new Date(getOrderDate(b) || 0) -
+            new Date(getOrderDate(a) || 0)
+        )
+        .slice(0, 4),
+    [orders]
+  );
 
-    if (!profileForm.firstName.trim()) {
-      errors.firstName = "First name is required.";
-    }
-
-    if (!profileForm.lastName.trim()) {
-      errors.lastName = "Last name is required.";
-    }
-
-    if (!profileForm.email.trim()) {
-      errors.email = "Email is required.";
-    } else if (
-      !/\S+@\S+\.\S+/.test(profileForm.email)
-    ) {
-      errors.email = "Please enter a valid email.";
-    }
-
-    // Phone number is optional.
-
-    setProfileErrors(errors);
-
-    return Object.keys(errors).length === 0;
+  const handleProfileChange = (field, value) => {
+    setProfileForm((previous) => ({ ...previous, [field]: value }));
   };
 
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
-
-    if (!validateProfile()) {
-      return;
-    }
+    setSavingProfile(true);
+    setError("");
+    setSuccess("");
 
     try {
-      setSavingProfile(true);
-      setError("");
-      setSuccess("");
+      const response = await updateCustomerProfile(profileForm);
+      const updatedCustomer =
+        response?.customer ||
+        response?.data?.customer ||
+        response?.data ||
+        response;
 
-      const response = await updateCustomerProfile({
-        first_name: profileForm.firstName.trim(),
-        last_name: profileForm.lastName.trim(),
-        email: profileForm.email.trim(),
-        phone: profileForm.phone.trim() || null,
-      });
+      setProfile((previous) => ({
+        ...previous,
+        ...(updatedCustomer && typeof updatedCustomer === "object"
+          ? updatedCustomer
+          : {}),
+        ...profileForm,
+      }));
 
-      const updatedProfile =
-        response.data?.customer ||
-        response.data?.user ||
-        response.data;
+      const storedUser = localStorage.getItem("fernwood_user");
 
-      setProfile(updatedProfile);
+      if (storedUser) {
+        try {
+          const parsedUser = JSON.parse(storedUser);
+          localStorage.setItem(
+            "fernwood_user",
+            JSON.stringify({
+              ...parsedUser,
+              ...(updatedCustomer && typeof updatedCustomer === "object"
+                ? updatedCustomer
+                : {}),
+              ...profileForm,
+            })
+          );
+        } catch (storageError) {
+          console.warn("Could not update stored user:", storageError);
+        }
+      }
 
-      setProfileForm(getProfileFormData(updatedProfile));
-
-      // AuthContext handles localStorage synchronization.
-      updateUser(updatedProfile);
-
-      setIsEditingProfile(false);
-
-      setSuccess("Your profile has been updated.");
+      showSuccess("Your personal information has been updated.");
     } catch (err) {
-      console.error("Failed to update profile:", err);
-
-      setError(
-        err.response?.data?.message ||
-          "Failed to update your profile."
+      console.error("Update profile error:", err);
+      showError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't update your information. Please try again."
       );
     } finally {
       setSavingProfile(false);
     }
   };
 
-  // ============================================================
-  // Password management
-  // ============================================================
-
-  const handlePasswordChange = (event) => {
-    const { name, value } = event.target;
-
-    setPasswordForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
-
-    setPasswordErrors((current) => ({
-      ...current,
-      [name]: "",
-    }));
-
-    setError("");
-    setSuccess("");
-  };
-
-  const validatePassword = () => {
-    const errors = {};
-
-    if (!passwordForm.currentPassword) {
-      errors.currentPassword =
-        "Current password is required.";
-    }
-
-    if (!passwordForm.newPassword) {
-      errors.newPassword = "New password is required.";
-    } else if (passwordForm.newPassword.length < 6) {
-      errors.newPassword =
-        "New password must be at least 6 characters.";
-    }
-
-    if (!passwordForm.confirmPassword) {
-      errors.confirmPassword =
-        "Please confirm your new password.";
-    } else if (
-      passwordForm.newPassword !==
-      passwordForm.confirmPassword
-    ) {
-      errors.confirmPassword =
-        "Passwords do not match.";
-    }
-
-    setPasswordErrors(errors);
-
-    return Object.keys(errors).length === 0;
-  };
-
-  const handlePasswordSubmit = async (event) => {
-    event.preventDefault();
-
-    if (!validatePassword()) {
-      return;
-    }
-
-    try {
-      setSavingPassword(true);
-      setError("");
-      setSuccess("");
-
-      await changePassword({
-        currentPassword: passwordForm.currentPassword,
-        newPassword: passwordForm.newPassword,
-      });
-
-      setPasswordForm({
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
-      });
-
-      setSuccess("Your password has been changed.");
-      setIsEditingPassword(false); // Add this line
-
-    } catch (err) {
-      console.error("Failed to change password:", err);
-
-      setError(
-        err.response?.data?.message ||
-          "Failed to change your password."
-      );
-    } finally {
-      setSavingPassword(false);
-    }
-  };
-
-  const handleCancelPasswordEdit = () => {
-  setPasswordForm({
-    currentPassword: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
-
-  setPasswordErrors({});
-  setIsEditingPassword(false);
-  setError("");
-  };
-
-  // ============================================================
-  // Address management
-  // ============================================================
-
-  const handleAddressChange = (event) => {
-    const { name, value } = event.target;
-
-    setAddressForm((current) => ({
-      ...current,
-      [name]: value,
-    }));
-
-    setAddressErrors((current) => ({
-      ...current,
-      [name]: "",
-    }));
-
-    setError("");
-  };
-
-  const resetAddressForm = () => {
-    setAddressForm({
-      address: "",
-      city: "",
-      country: "Ethiopia",
-      postalCode: "",
-    });
-
+  const openAddAddress = () => {
     setEditingAddressId(null);
-    setShowAddressForm(false);
-    setAddressErrors({});
+    setAddressForm({ ...emptyAddress });
+    setAddressModalOpen(true);
   };
 
-  const validateAddress = () => {
-    const errors = {};
+  const openEditAddress = (address) => {
+    setEditingAddressId(address.id);
+    setAddressForm(normalizeAddress(address));
+    setAddressModalOpen(true);
+  };
 
-    if (!addressForm.address.trim()) {
-      errors.address = "Address is required.";
-    }
-
-    if (!addressForm.city.trim()) {
-      errors.city = "City is required.";
-    }
-
-    if (!addressForm.country.trim()) {
-      errors.country = "Country is required.";
-    }
-
-    setAddressErrors(errors);
-
-    return Object.keys(errors).length === 0;
+  const closeAddressModal = () => {
+    if (savingAddress) return;
+    setAddressModalOpen(false);
+    setEditingAddressId(null);
+    setAddressForm({ ...emptyAddress });
   };
 
   const handleAddressSubmit = async (event) => {
     event.preventDefault();
+    setSavingAddress(true);
+    setError("");
+    setSuccess("");
 
-    if (!validateAddress()) {
-      return;
-    }
+    const payload = {
+      ...addressForm,
+      fullName: addressForm.fullName,
+      postalCode: addressForm.postalCode,
+      isDefault: Boolean(addressForm.isDefault),
+    };
 
     try {
-      setSavingAddress(true);
-      setError("");
-      setSuccess("");
-
-      const payload = {
-        address: addressForm.address.trim(),
-        city: addressForm.city.trim(),
-        country: addressForm.country.trim(),
-        postal_code: addressForm.postalCode.trim(),
-      };
-
       if (editingAddressId) {
-        const response = await updateCustomerAddress(
-          editingAddressId,
-          payload
-        );
-
-        const updatedAddress =
-          response.data?.address ||
-          response.data;
-
-        setAddresses((current) =>
-          current.map((address) =>
-            address.id === editingAddressId
-              ? updatedAddress
-              : address
-          )
-        );
-
-        setSuccess("Address updated successfully.");
+        await updateCustomerAddress(editingAddressId, payload);
       } else {
-        const response = await addCustomerAddress(payload);
-
-        const newAddress =
-          response.data?.address ||
-          response.data;
-
-        setAddresses((current) => [
-          ...current,
-          newAddress,
-        ]);
-
-        setSuccess("Address added successfully.");
+        await createCustomerAddress(payload);
       }
 
-      resetAddressForm();
-    } catch (err) {
-      console.error("Failed to save address:", err);
+      const response = await getCustomerAddresses();
+      const addressList =
+        response?.addresses ||
+        response?.data?.addresses ||
+        response?.data ||
+        response ||
+        [];
 
-      setError(
-        err.response?.data?.message ||
-          "Failed to save the address."
+      setAddresses(
+        Array.isArray(addressList)
+          ? addressList.map(normalizeAddress)
+          : []
+      );
+
+      setAddressModalOpen(false);
+      setEditingAddressId(null);
+      setAddressForm({ ...emptyAddress });
+
+      showSuccess(
+        editingAddressId
+          ? "Your address has been updated."
+          : "Your new address has been saved."
+      );
+    } catch (err) {
+      console.error("Save address error:", err);
+      showError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't save this address. Please try again."
       );
     } finally {
       setSavingAddress(false);
     }
-  };
-
-  const handleEditAddress = (address) => {
-    setAddressForm({
-      address: address.address || "",
-      city: address.city || "",
-      country: address.country || "Ethiopia",
-      postalCode:
-        address.postal_code ||
-        address.postalCode ||
-        "",
-    });
-
-    setEditingAddressId(address.id);
-    setShowAddressForm(true);
-
-    window.scrollTo({
-      top: document.body.scrollHeight,
-      behavior: "smooth",
-    });
   };
 
   const handleDeleteAddress = async (id) => {
@@ -509,469 +751,776 @@ const Profile = () => {
       "Are you sure you want to delete this address?"
     );
 
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed) return;
 
     try {
-      setError("");
-      setSuccess("");
-
       await deleteCustomerAddress(id);
-
-      setAddresses((current) =>
-        current.filter((address) => address.id !== id)
+      setAddresses((previous) =>
+        previous.filter((address) => address.id !== id)
       );
-
-      setSuccess("Address deleted successfully.");
+      showSuccess("The address has been removed.");
     } catch (err) {
-      console.error("Failed to delete address:", err);
-
-      setError(
-        err.response?.data?.message ||
-          "Failed to delete the address."
+      console.error("Delete address error:", err);
+      showError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't delete this address. Please try again."
       );
     }
   };
 
-  // ============================================================
-  // Loading states
-  // ============================================================
+  const handleSetDefaultAddress = async (id) => {
+    try {
+      await setDefaultCustomerAddress(id);
 
-  if (!user) {
-    return null;
-  }
+      const response = await getCustomerAddresses();
+      const addressList =
+        response?.addresses ||
+        response?.data?.addresses ||
+        response?.data ||
+        response ||
+        [];
 
-  if (loading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader text="Loading your profile..." />
+      setAddresses(
+        Array.isArray(addressList)
+          ? addressList.map(normalizeAddress)
+          : []
+      );
+
+      showSuccess("Your default delivery address has been changed.");
+    } catch (err) {
+      console.error("Set default address error:", err);
+      showError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't change your default address. Please try again."
+      );
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/login");
+    } catch (err) {
+      console.error("Logout error:", err);
+      navigate("/login");
+    }
+  };
+
+  const changeTab = (tab) => {
+    setActiveTab(tab);
+    setError("");
+    setSuccess("");
+
+    const contentPanel = document.getElementById("profile-content-scroll");
+
+    if (contentPanel) {
+      contentPanel.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const renderOverview = () => (
+    <div className="space-y-9">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          icon={ShoppingBag}
+          label="Total orders"
+          value={orders.length}
+          note="Your shopping history"
+        />
+        <StatCard
+          icon={Clock3}
+          label="In progress"
+          value={pendingOrders}
+          note="Orders still on their way"
+        />
+        <StatCard
+          icon={Wallet}
+          label="Total spent"
+          value={formatPrice(totalSpent)}
+          note="Across your orders"
+        />
+        <StatCard
+          icon={MapPin}
+          label="Saved addresses"
+          value={addresses.length}
+          note="Your delivery destinations"
+        />
       </div>
-    );
-  }
 
-  const profileInitial =
-    profileForm.firstName?.charAt(0)?.toUpperCase() || "U";
-
-  // ============================================================
-  // Page UI
-  // ============================================================
-
-  return (
-    <main className="min-h-screen bg-[#F8F5EF]">
-      <PageHero
-        kicker="My Account"
-        title="Profile"
-        subtitle="Manage your personal information, addresses, and account security."
-        image={pageHeroImages.profile}
-      />
-
-      <section className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
-        {error && (
-          <div className="mb-5">
-            <ErrorMessage message={error} />
-          </div>
-        )}
-
-        {success && (
-          <div className="mb-5 rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-            {success}
-          </div>
-        )}
-
-        <div className="space-y-6">
-                
-        {/* Profile information */}
-        <section className="rounded-lg bg-white p-6 shadow-sm">
-          <div className="mb-6">
-            <h2 className="text-xl font-semibold text-[#031008]">
-              Profile Information
-            </h2>
-
-            <p className="mt-1 text-sm text-gray-500">
-              {isEditingProfile
-                ? "Update your personal information."
-                : "View your personal account information."}
-            </p>
-          </div>
-
-          {/* Profile avatar and basic information */}
-          <div className="mb-7 flex items-center gap-4">
-            {profile?.profile_picture ? (
-              <img
-                src={profile.profile_picture}
-                alt="Profile"
-                className="h-20 w-20 rounded-full object-cover"
-              />
-            ) : (
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#33473B] text-2xl font-semibold text-white">
-                {profileInitial}
-              </div>
-            )}
-
+      <div className="grid gap-6 xl:grid-cols-[1.35fr_0.85fr]">
+        <section className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white">
+          <div className="flex items-center justify-between gap-4 border-b border-[#EFE9E1] px-5 py-5 sm:px-7">
             <div>
-              <p className="font-medium text-[#031008]">
-                {profileForm.firstName} {profileForm.lastName}
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#A17C50]">
+                Latest activity
               </p>
-
-              <p className="text-sm text-gray-500">
-                {profileForm.email}
-              </p>
+              <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
+                Recent orders
+              </h3>
             </div>
+            <button
+              type="button"
+              onClick={() => changeTab("orders")}
+              className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.13em] text-[#8B5E3C] transition hover:gap-3"
+            >
+              View all <ArrowUpRight size={14} />
+            </button>
           </div>
 
-          {/* Edit form - only visible when editing */}
-          {isEditingProfile && (
-            <form onSubmit={handleProfileSubmit}>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <Input
-                  label="First Name"
-                  name="firstName"
-                  value={profileForm.firstName}
-                  onChange={handleProfileChange}
-                  error={profileErrors.firstName}
-                  required
-                />
+          {recentOrders.length > 0 ? (
+            <div className="divide-y divide-[#F0EBE5]">
+              {recentOrders.map((order, index) => {
+                const status = getOrderStatus(order.status);
 
-                <Input
-                  label="Last Name"
-                  name="lastName"
-                  value={profileForm.lastName}
-                  onChange={handleProfileChange}
-                  error={profileErrors.lastName}
-                  required
-                />
+                return (
+                  <div
+                    key={order.id || index}
+                    className="flex flex-col gap-4 px-5 py-5 transition hover:bg-[#FCFAF7] sm:flex-row sm:items-center sm:justify-between sm:px-7"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F3ECE2] text-[#8B5E3C]">
+                        <Package size={19} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-[#30271F]">
+                          Order #{getOrderId(order)}
+                        </p>
+                        <p className="mt-1 text-xs text-[#9A8D80]">
+                          {formatDate(getOrderDate(order))}
+                        </p>
+                      </div>
+                    </div>
 
-                <Input
-                  label="Email"
-                  name="email"
-                  type="email"
-                  value={profileForm.email}
-                  onChange={handleProfileChange}
-                  error={profileErrors.email}
-                  required
-                />
-
-                <Input
-                  label="Phone (Optional)"
-                  name="phone"
-                  type="tel"
-                  value={profileForm.phone}
-                  onChange={handleProfileChange}
-                  error={profileErrors.phone}
-                />
+                    <div className="flex items-center justify-between gap-4 sm:justify-end">
+                      <p className="text-sm font-semibold text-[#30271F]">
+                        {formatPrice(getOrderTotal(order))}
+                      </p>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold ${status.className}`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                        {status.label}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="px-5 py-10 text-center sm:px-7">
+              <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#F4EEE6] text-[#8B5E3C]">
+                <ShoppingBag size={23} />
               </div>
-
-              <div className="mt-6 flex justify-end gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={handleCancelProfileEdit}
-                  disabled={savingProfile}
-                >
-                  Cancel
-                </Button>
-
-                <Button
-                  type="submit"
-                  loading={savingProfile}
-                >
-                  Save Changes
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {/* Update button - only visible in view mode */}
-          {!isEditingProfile && (
-            <div className="flex justify-end">
-              <Button
-                type="button"
-                onClick={handleEditProfile}
+              <h4 className="font-serif text-xl text-[#211B16]">
+                Your story starts here.
+              </h4>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#94877B]">
+                You haven't placed an order yet. Explore the collection and
+                discover pieces made for your home.
+              </p>
+              <Link
+                to="/products"
+                className="mt-5 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-[#8B5E3C] hover:text-[#211B16]"
               >
-                Update Profile
-              </Button>
+                Explore the collection <ArrowRight size={14} />
+              </Link>
             </div>
           )}
         </section>
 
-          {/* Account information */}
-          <section className="rounded-lg bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-semibold text-[#031008]">
-              Account Information
-            </h2>
+        <section className="relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-2xl bg-[#211B16] p-7 text-white sm:p-8">
+          <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full border border-white/[0.08]" />
+          <div className="absolute -right-5 -top-5 h-44 w-44 rounded-full border border-white/[0.08]" />
+          <div className="absolute bottom-0 right-0 h-44 w-44 bg-[radial-gradient(circle_at_bottom_right,rgba(196,154,108,0.22),transparent_70%)]" />
 
-            <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <div className="rounded-md bg-[#F8F5EF] p-4">
-                <p className="text-xs uppercase tracking-wide text-gray-400">
-                  Account ID
+          <div className="relative">
+            <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-full border border-[#C49A6C]/40 text-[#D7B58E]">
+              <ShieldCheck size={20} />
+            </div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C49A6C]">
+              The Fernwood experience
+            </p>
+            <h3 className="mt-3 max-w-xs font-serif text-3xl leading-tight sm:text-[2.1rem]">
+              Thoughtful details. A home that feels like yours.
+            </h3>
+            <p className="mt-3 max-w-sm text-sm leading-6 text-white/55">
+              Keep your account information current for a smoother shopping
+              and delivery experience.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => changeTab("personal")}
+            className="relative mt-8 inline-flex w-fit items-center gap-3 rounded-full border border-[#C49A6C]/50 px-5 py-3 text-[10px] font-bold uppercase tracking-[0.15em] text-[#E6D1B8] transition hover:bg-[#C49A6C] hover:text-[#211B16]"
+          >
+            Review your details <ArrowUpRight size={14} />
+          </button>
+        </section>
+      </div>
+
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div className="rounded-2xl border border-[#E9E2D8] bg-white p-6 sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
+                Your information
+              </p>
+              <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
+                Personal details
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => changeTab("personal")}
+              className="rounded-full border border-[#E9E2D8] p-2.5 text-[#8B5E3C] transition hover:bg-[#F5EFE7]"
+              aria-label="Edit personal details"
+            >
+              <Edit3 size={16} />
+            </button>
+          </div>
+
+          <div className="mt-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <User size={16} className="text-[#A17C50]" />
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B]">
+                  Full name
                 </p>
-
-                <p className="mt-1 font-medium text-[#031008]">
-                  {profile?.id || "—"}
-                </p>
-              </div>
-
-              <div className="rounded-md bg-[#F8F5EF] p-4">
-                <p className="text-xs uppercase tracking-wide text-gray-400">
-                  Member Since
-                </p>
-
-                <p className="mt-1 font-medium text-[#031008]">
-                  {profile?.created_at
-                    ? new Date(profile.created_at).toLocaleDateString()
-                    : "—"}
+                <p className="mt-1 text-sm font-medium text-[#30271F]">
+                  {fullName}
                 </p>
               </div>
             </div>
-          </section>
-
-          {/* Addresses */}
-          <section className="rounded-lg bg-white p-6 shadow-sm">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <Mail size={16} className="text-[#A17C50]" />
               <div>
-                <h2 className="text-xl font-semibold text-[#031008]">
-                  Shipping Addresses
-                </h2>
-
-                <p className="mt-1 text-sm text-gray-500">
-                  Manage your saved delivery addresses.
+                <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B]">
+                  Email address
+                </p>
+                <p className="mt-1 text-sm font-medium text-[#30271F]">
+                  {profileForm.email || "Not provided"}
                 </p>
               </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Phone size={16} className="text-[#A17C50]" />
+              <div>
+                <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B]">
+                  Phone number
+                </p>
+                <p className="mt-1 text-sm font-medium text-[#30271F]">
+                  {profileForm.phone || "Not provided"}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
 
-              {!showAddressForm && (
-                <Button
-                  size="small"
-                  onClick={() => setShowAddressForm(true)}
-                >
-                  Add Address
-                </Button>
+        <div className="rounded-2xl border border-[#E9E2D8] bg-white p-6 sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
+                Ready when you are
+              </p>
+              <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
+                Default address
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => changeTab("addresses")}
+              className="rounded-full border border-[#E9E2D8] p-2.5 text-[#8B5E3C] transition hover:bg-[#F5EFE7]"
+              aria-label="View addresses"
+            >
+              <ArrowUpRight size={17} />
+            </button>
+          </div>
+
+          {defaultAddress ? (
+            <div className="mt-6 rounded-xl bg-[#F8F4EE] p-5">
+              <div className="flex items-center gap-2 text-[#8B5E3C]">
+                <MapPin size={16} />
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
+                  {defaultAddress.label || "Saved address"}
+                </span>
+              </div>
+              <p className="mt-3 text-sm font-semibold text-[#30271F]">
+                {defaultAddress.fullName}
+              </p>
+              <p className="mt-1 text-sm leading-6 text-[#84786C]">
+                {[
+                  defaultAddress.line1,
+                  defaultAddress.line2,
+                  defaultAddress.city,
+                  defaultAddress.region,
+                  defaultAddress.postalCode,
+                  defaultAddress.country,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </p>
+              {defaultAddress.phone && (
+                <p className="mt-3 text-xs text-[#94877B]">
+                  {defaultAddress.phone}
+                </p>
               )}
             </div>
-
-            {addresses.length > 0 && (
-              <div className="mt-6 space-y-4">
-                {addresses.map((address) => (
-                  <div
-                    key={address.id}
-                    className="rounded-md border border-gray-200 p-5"
-                  >
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        {address.is_default && (
-                          <span className="mb-2 inline-flex rounded-full bg-[#F8F5EF] px-3 py-1 text-xs font-medium text-[#33473B]">
-                            Default
-                          </span>
-                        )}
-
-                        <p className="font-medium text-[#031008]">
-                          {address.address}
-                        </p>
-
-                        <p className="mt-1 text-sm text-gray-600">
-                          {address.city}, {address.country}
-                        </p>
-
-                        {address.postal_code && (
-                          <p className="mt-1 text-sm text-gray-500">
-                            Postal Code: {address.postal_code}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex gap-2">
-                        <Button
-                          variant="outline"
-                          size="small"
-                          onClick={() => handleEditAddress(address)}
-                        >
-                          Edit
-                        </Button>
-
-                        <Button
-                          variant="danger"
-                          size="small"
-                          onClick={() => handleDeleteAddress(address.id)}
-                        >
-                          Delete
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {addresses.length === 0 && !showAddressForm && (
-              <div className="mt-6 rounded-md bg-[#F8F5EF] px-5 py-8 text-center">
-                <p className="text-sm text-gray-500">
-                  You don't have any saved addresses yet.
-                </p>
-              </div>
-            )}
-
-            {/* Address form */}
-            {showAddressForm && (
-              <div className="mt-6 rounded-md border border-gray-200 p-5">
-                <div className="mb-5 flex items-center justify-between">
-                  <h3 className="font-semibold text-[#031008]">
-                    {editingAddressId
-                      ? "Edit Address"
-                      : "Add New Address"}
-                  </h3>
-
-                  <button
-                    type="button"
-                    onClick={resetAddressForm}
-                    className="text-sm text-gray-500 hover:text-[#031008]"
-                  >
-                    Cancel
-                  </button>
-                </div>
-
-                <form onSubmit={handleAddressSubmit}>
-                  <div className="space-y-5">
-                    <Input
-                      label="Address"
-                      name="address"
-                      value={addressForm.address}
-                      onChange={handleAddressChange}
-                      error={addressErrors.address}
-                      placeholder="Street address"
-                      required
-                    />
-
-                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-                      <Input
-                        label="City"
-                        name="city"
-                        value={addressForm.city}
-                        onChange={handleAddressChange}
-                        error={addressErrors.city}
-                        required
-                      />
-
-                      <Input
-                        label="Country"
-                        name="country"
-                        value={addressForm.country}
-                        onChange={handleAddressChange}
-                        error={addressErrors.country}
-                        required
-                      />
-
-                      <Input
-                        label="Postal Code"
-                        name="postalCode"
-                        value={addressForm.postalCode}
-                        onChange={handleAddressChange}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="mt-6 flex justify-end">
-                    <Button
-                      type="submit"
-                      loading={savingAddress}
-                    >
-                      {editingAddressId
-                        ? "Update Address"
-                        : "Save Address"}
-                    </Button>
-                  </div>
-                </form>
-              </div>
-            )}
-          </section>
-
-          {/* Change password */}
-          <section className="rounded-lg bg-white p-6 shadow-sm">
-            <div className="mb-6">
-              <h2 className="text-xl font-semibold text-[#031008]">
-                Change Password
-              </h2>
-
-              <p className="mt-1 text-sm text-gray-500">
-                {isEditingPassword
-                  ? "Enter your current password and choose a new password."
-                  : "Keep your account secure by updating your password regularly."}
+          ) : (
+            <div className="mt-6 rounded-xl bg-[#F8F4EE] px-5 py-7 text-center">
+              <MapPin className="mx-auto text-[#A17C50]" size={23} />
+              <p className="mt-3 text-sm font-medium text-[#30271F]">
+                No saved address yet
               </p>
+              <button
+                type="button"
+                onClick={openAddAddress}
+                className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8B5E3C] hover:text-[#211B16]"
+              >
+                Add an address
+              </button>
             </div>
-
-            {isEditingPassword && (
-              <form onSubmit={handlePasswordSubmit}>
-                <div className="space-y-5">
-                  <Input
-                    label="Current Password"
-                    name="currentPassword"
-                    type="password"
-                    value={passwordForm.currentPassword}
-                    onChange={handlePasswordChange}
-                    error={passwordErrors.currentPassword}
-                    autoComplete="current-password"
-                    required
-                  />
-
-                  <Input
-                    label="New Password"
-                    name="newPassword"
-                    type="password"
-                    value={passwordForm.newPassword}
-                    onChange={handlePasswordChange}
-                    error={passwordErrors.newPassword}
-                    autoComplete="new-password"
-                    required
-                  />
-
-                  <Input
-                    label="Confirm New Password"
-                    name="confirmPassword"
-                    type="password"
-                    value={passwordForm.confirmPassword}
-                    onChange={handlePasswordChange}
-                    error={passwordErrors.confirmPassword}
-                    autoComplete="new-password"
-                    required
-                  />
-                </div>
-
-                <div className="mt-6 flex justify-end gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleCancelPasswordEdit}
-                    disabled={savingPassword}
-                  >
-                    Cancel
-                  </Button>
-
-                  <Button type="submit" loading={savingPassword}>
-                    Save Changes
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {!isEditingPassword && (
-              <div className="flex justify-end">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    setError("");
-                    setSuccess("");
-                    setIsEditingPassword(true);
-                  }}
-                >
-                  Update Password
-                </Button>
-              </div>
-            )}
-          </section>
-
+          )}
         </div>
       </section>
-    </main>
+    </div>
   );
-};
 
-export default Profile;
+  const renderPersonal = () => (
+    <div>
+      <SectionHeading
+        eyebrow="A little about you"
+        title="Personal information."
+        description="Manage the details connected to your Fernwood account."
+      />
+
+      <div className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white">
+        <div className="relative overflow-hidden bg-[#211B16] px-6 py-8 text-white sm:px-9 sm:py-10">
+          <div className="absolute -right-10 -top-24 h-64 w-64 rounded-full border border-white/[0.08]" />
+          <div className="absolute -right-2 -top-14 h-44 w-44 rounded-full border border-white/[0.08]" />
+
+          <div className="relative flex flex-col items-start gap-5 sm:flex-row sm:items-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#D7B58E]/40 bg-[#A17C50]/20 font-serif text-3xl text-[#E8D4BD] shadow-inner">
+              {initials}
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C49A6C]">
+                Your account profile
+              </p>
+              <h3 className="mt-1 font-serif text-3xl">{fullName}</h3>
+              <p className="mt-1 text-sm text-white/55">
+                {profileForm.email || "Your Fernwood account"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleProfileSubmit} className="p-6 sm:p-9">
+          <div className="mb-7">
+            <h3 className="font-serif text-2xl text-[#211B16]">
+              Your details
+            </h3>
+            <p className="mt-1 text-sm text-[#94877B]">
+              Make sure your contact information is correct.
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field
+              label="First name"
+              value={profileForm.first_name}
+              onChange={(e) =>
+                handleProfileChange("first_name", e.target.value)
+              }
+            />
+            <Field
+              label="Last name"
+              value={profileForm.last_name}
+              onChange={(e) =>
+                handleProfileChange("last_name", e.target.value)
+              }
+            />
+            <Field
+              label="Email address"
+              type="email"
+              value={profileForm.email}
+              onChange={(e) => handleProfileChange("email", e.target.value)}
+            />
+            <Field
+              label="Phone number"
+              type="tel"
+              value={profileForm.phone}
+              onChange={(e) => handleProfileChange("phone", e.target.value)}
+            />
+          </div>
+
+          <div className="mt-8 flex flex-col gap-4 border-t border-[#F0EBE5] pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="max-w-md text-xs leading-5 text-[#A0968B]">
+              Your information is used to help manage your account and keep
+              your orders and deliveries up to date.
+            </p>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#211B16] px-7 py-3.5 text-[10px] font-bold uppercase tracking-[0.16em] text-white transition hover:bg-[#493526] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {savingProfile ? (
+                <LoaderCircle size={16} className="animate-spin" />
+              ) : (
+                <Save size={15} />
+              )}
+              Save changes
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div className="mt-6 flex items-start gap-4 rounded-2xl border border-[#E9E2D8] bg-[#F8F4EE] p-5 sm:p-6">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#8B5E3C]">
+          <ShieldCheck size={19} />
+        </div>
+        <div>
+          <h4 className="text-sm font-semibold text-[#30271F]">
+            Your account security
+          </h4>
+          <p className="mt-1 text-xs leading-5 text-[#8F8377]">
+            Keep your email address and phone number current so your account
+            information remains accurate.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderAddresses = () => (
+    <div>
+      <SectionHeading
+        eyebrow="Where should we deliver?"
+        title="My addresses."
+        description="Save the places you love receiving your Fernwood pieces."
+        action={
+          <button
+            type="button"
+            onClick={openAddAddress}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#211B16] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#493526]"
+          >
+            <Plus size={15} /> Add address
+          </button>
+        }
+      />
+
+      {addresses.length > 0 ? (
+        <>
+          <div className="mb-6 flex items-center gap-3 rounded-xl border border-[#E9E2D8] bg-[#F8F4EE] px-4 py-3.5">
+            <CheckCircle2 size={17} className="shrink-0 text-[#A17C50]" />
+            <p className="text-xs leading-5 text-[#776B5F]">
+              Your saved addresses make it easier to manage your delivery
+              details at checkout.
+            </p>
+          </div>
+          <div className="grid gap-5 lg:grid-cols-2">
+            {addresses.map((address) => (
+              <AddressCard
+                key={address.id}
+                address={address}
+                onEdit={() => openEditAddress(address)}
+                onDelete={() => handleDeleteAddress(address.id)}
+                onSetDefault={() => handleSetDefaultAddress(address.id)}
+              />
+            ))}
+          </div>
+        </>
+      ) : (
+        <EmptyState
+          icon={MapPin}
+          title="A place for your next delivery."
+          description="You haven't saved an address yet. Add your first address to make future deliveries easier."
+          action={
+            <button
+              type="button"
+              onClick={openAddAddress}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#211B16] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#493526]"
+            >
+              <Plus size={15} /> Add your first address
+            </button>
+          }
+        />
+      )}
+    </div>
+  );
+
+  const renderOrders = () => (
+    <div>
+      <SectionHeading
+        eyebrow="Your shopping history"
+        title="My orders."
+        description="Keep track of your Fernwood purchases and order status."
+      />
+
+      {orders.length > 0 ? (
+        <div className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white">
+          <div className="hidden grid-cols-[1.2fr_1fr_1fr_1fr] gap-4 border-b border-[#EFE9E1] bg-[#F9F6F1] px-6 py-4 text-[9px] font-bold uppercase tracking-[0.18em] text-[#96897D] md:grid">
+            <span>Order</span>
+            <span>Date placed</span>
+            <span>Amount</span>
+            <span>Status</span>
+          </div>
+
+          <div className="divide-y divide-[#F0EBE5]">
+            {[...orders]
+              .sort(
+                (a, b) =>
+                  new Date(getOrderDate(b) || 0) -
+                  new Date(getOrderDate(a) || 0)
+              )
+              .map((order, index) => {
+                const status = getOrderStatus(order.status);
+
+                return (
+                  <div
+                    key={order.id || index}
+                    className="grid gap-4 px-5 py-5 transition hover:bg-[#FCFAF7] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:px-6"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3ECE2] text-[#8B5E3C]">
+                        <PackageCheck size={18} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-[#30271F]">
+                          Order #{getOrderId(order)}
+                        </p>
+                        <p className="mt-1 text-[10px] text-[#A0968B]">
+                          Fernwood order
+                        </p>
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] md:hidden">
+                        Date placed
+                      </p>
+                      <p className="text-sm text-[#6F655B]">
+                        {formatDate(getOrderDate(order))}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] md:hidden">
+                        Amount
+                      </p>
+                      <p className="text-sm font-semibold text-[#30271F]">
+                        {formatPrice(getOrderTotal(order))}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] md:hidden">
+                        Status
+                      </p>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold ${status.className}`}
+                      >
+                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                        {status.label}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </div>
+      ) : (
+        <EmptyState
+          icon={ShoppingBag}
+          title="Nothing in your order history just yet."
+          description="When you place an order, you'll be able to follow its progress and find its details here."
+          action={
+            <Link
+              to="/products"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#211B16] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#493526]"
+            >
+              Explore furniture <ArrowRight size={15} />
+            </Link>
+          }
+        />
+      )}
+    </div>
+  );
+
+  if (loading) {
+    return (
+      <>
+        <CustomerNavbar />
+        <main className="flex min-h-[75vh] items-center justify-center bg-[#F8F5EF] px-5">
+          <div className="text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[#DCCAB5] bg-white">
+              <LoaderCircle size={27} className="animate-spin text-[#8B5E3C]" />
+            </div>
+            <p className="mt-5 font-serif text-2xl text-[#211B16]">
+              Preparing your account.
+            </p>
+            <p className="mt-2 text-xs tracking-wide text-[#9A8D80]">
+              Loading your Fernwood account...
+            </p>
+          </div>
+        </main>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <CustomerNavbar />
+
+      <main className="min-h-screen bg-[#F8F5EF] pb-8 lg:h-[calc(100vh-80px)] lg:min-h-0 lg:overflow-hidden lg:pb-0">
+        <div className="mx-auto flex max-w-[1400px] flex-col px-5 sm:px-8 lg:h-full lg:px-12">
+          {(error || success) && (
+            <div
+              className={`mt-7 flex shrink-0 items-start justify-between gap-4 rounded-xl border px-4 py-4 text-sm ${
+                error
+                  ? "border-red-200 bg-red-50 text-red-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}
+            >
+              <div className="flex items-start gap-2.5">
+                {error ? (
+                  <X size={17} className="mt-0.5 shrink-0" />
+                ) : (
+                  <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
+                )}
+                <span>{error || success}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setError("");
+                  setSuccess("");
+                }}
+                className="shrink-0 opacity-70 transition hover:opacity-100"
+                aria-label="Dismiss message"
+              >
+                <X size={17} />
+              </button>
+            </div>
+          )}
+
+          <div className="grid gap-7 py-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-9 lg:overflow-hidden lg:py-8">
+            {/* Stationary sidebar with top and bottom spacing */}
+            <aside className="self-stretch overflow-visible lg:flex lg:min-h-0 lg:flex-col">
+              <div className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white shadow-[0_8px_30px_rgba(53,39,25,0.035)] lg:shrink-0">
+                <div className="border-b border-[#EFE9E1] px-6 py-6">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-[#A17C50]">
+                    Account menu
+                  </p>
+                  <h2 className="mt-2 font-serif text-2xl text-[#211B16]">
+                    My account
+                  </h2>
+                </div>
+
+                <nav className="space-y-1 p-3">
+                  {tabs.map((tab) => {
+                    const Icon = tab.icon;
+                    const selected = activeTab === tab.id;
+
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => changeTab(tab.id)}
+                        className={`group flex w-full items-center justify-between rounded-xl px-4 py-3.5 text-left transition duration-200 ${
+                          selected
+                            ? "bg-[#211B16] text-white shadow-[0_7px_18px_rgba(33,27,22,0.15)]"
+                            : "text-[#74695F] hover:bg-[#F7F2EB] hover:text-[#211B16]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-3">
+                          <Icon
+                            size={17}
+                            strokeWidth={selected ? 2 : 1.7}
+                            className={
+                              selected
+                                ? "text-[#D7B58E]"
+                                : "text-[#A17C50]"
+                            }
+                          />
+                          <span className="text-xs font-semibold">
+                            {tab.label}
+                          </span>
+                        </span>
+                        <ChevronRight
+                          size={15}
+                          className={`transition ${
+                            selected
+                              ? "translate-x-0 text-[#D7B58E]"
+                              : "-translate-x-1 text-[#C2B7AB] opacity-0 group-hover:translate-x-0 group-hover:opacity-100"
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="mx-5 border-t border-[#EFE9E1]" />
+
+                <div className="p-3">
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="group flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left text-[#9B6B5E] transition hover:bg-red-50 hover:text-red-700"
+                  >
+                    <LogOut size={17} />
+                    <span className="text-xs font-semibold">Sign out</span>
+                    <ArrowUpRight
+                      size={14}
+                      className="ml-auto opacity-0 transition group-hover:opacity-100"
+                    />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative mt-5 overflow-hidden rounded-2xl bg-[#EDE3D6] p-6 lg:min-h-0 lg:flex-1">
+                <div className="absolute -bottom-10 -right-8 h-32 w-32 rounded-full border border-[#A17C50]/20" />
+                <div className="absolute -bottom-5 -right-3 h-20 w-20 rounded-full border border-[#A17C50]/20" />
+                <p className="relative text-[9px] font-bold uppercase tracking-[0.22em] text-[#96704B]">
+                  Made for living
+                </p>
+                <h3 className="relative mt-3 font-serif text-2xl leading-tight text-[#30271F]">
+                  Make room for the things you love.
+                </h3>
+                <Link
+                  to="/products"
+                  className="relative mt-5 inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.15em] text-[#805638] transition hover:gap-3"
+                >
+                  Discover furniture <ArrowUpRight size={13} />
+                </Link>
+              </div>
+            </aside>
+
+            {/* Independently scrollable content panel with hidden scrollbar */}
+            <section
+              id="profile-content-scroll"
+              className="profile-content-scroll min-w-0 rounded-2xl border border-[#E9E2D8] bg-[#FFFEFC] p-5 shadow-[0_8px_30px_rgba(53,39,25,0.025)] sm:p-7 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-9"
+            >
+              {activeTab === "overview" && renderOverview()}
+              {activeTab === "personal" && renderPersonal()}
+              {activeTab === "addresses" && renderAddresses()}
+              {activeTab === "orders" && renderOrders()}
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <AddressModal
+        open={addressModalOpen}
+        onClose={closeAddressModal}
+        addressForm={addressForm}
+        setAddressForm={setAddressForm}
+        onSubmit={handleAddressSubmit}
+        saving={savingAddress}
+        editing={Boolean(editingAddressId)}
+      />
+    </>
+  );
+}

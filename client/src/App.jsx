@@ -1,210 +1,106 @@
-import { Routes, Route } from "react-router-dom";
 
-// Layouts
-import StoreLayout from "./layouts/StoreLayout.jsx";
-import AdminLayout from "./layouts/AdminLayout.jsx";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { AuthProvider, useAuth } from "./context/AuthContext.jsx";
 
-// Public pages
+import Landing from "./pages/Landing.jsx";
 import Home from "./pages/Home.jsx";
-import Products from "./pages/Products.jsx";
-import ProductDetails from "./pages/ProductDetails.jsx";
 import Login from "./pages/Login.jsx";
 import Register from "./pages/Register.jsx";
-import NotFound from "./pages/NotFound.jsx";
-
-// Store pages
+import Products from "./pages/Products.jsx";
 import Cart from "./pages/Cart.jsx";
-import Wishlist from "./pages/Wishlist.jsx";
-import Checkout from "./pages/Checkout.jsx";
-import Orders from "./pages/Orders.jsx";
-import OrderDetails from "./pages/OrderDetails.jsx";
 import Profile from "./pages/Profile.jsx";
 
-// Route protection
-import PrivateRoute from "./components/PrivateRoute.jsx";
-import AdminRoute from "./components/AdminRoute.jsx";
+function ProtectedRoute({ children }) {
+  const { user } = useAuth();
 
-const App = () => {
+  return user ? children : <Navigate to="/login" replace />;
+}
+
+function GuestRoute({ children }) {
+  const { user } = useAuth();
+
+  return user ? <Navigate to="/home" replace /> : children;
+}
+
+function AppRoutes() {
   return (
     <Routes>
-      {/* STORE */}
+      <Route
+        path="/"
+        element={
+          <GuestRoute>
+            <Landing />
+          </GuestRoute>
+        }
+      />
 
-      <Route element={<StoreLayout />}>
-        {/* Public pages */}
-        <Route path="/" element={<Home />} />
+      <Route
+        path="/home"
+        element={
+          <ProtectedRoute>
+            <Home />
+          </ProtectedRoute>
+        }
+      />
 
-        <Route path="/products" element={<Products />} />
+      <Route
+        path="/products"
+        element={
+          <ProtectedRoute>
+            <Products />
+          </ProtectedRoute>
+        }
+      />
 
-        <Route
-          path="/products/:id"
-          element={<ProductDetails />}
-        />
+      <Route
+        path="/cart"
+        element={
+          <ProtectedRoute>
+            <Cart />
+          </ProtectedRoute>
+        }
+      />
 
-        <Route
-          path="/products/slug/:slug"
-          element={<ProductDetails />}
-        />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Profile />
+          </ProtectedRoute>
+        }
+      />
 
-        <Route path="/login" element={<Login />} />
+      <Route
+        path="/login"
+        element={
+          <GuestRoute>
+            <Login />
+          </GuestRoute>
+        }
+      />
 
-        <Route path="/register" element={<Register />} />
+      <Route
+        path="/register"
+        element={
+          <GuestRoute>
+            <Register />
+          </GuestRoute>
+        }
+      />
 
-        {/* Public shopping pages */}
-        <Route path="/cart" element={<Cart />} />
-
-        <Route path="/wishlist" element={<Wishlist />} />
-
-        {/* Authenticated customer pages */}
-        <Route element={<PrivateRoute />}>
-          <Route
-            path="/checkout"
-            element={<Checkout />}
-          />
-
-          <Route
-            path="/orders"
-            element={<Orders />}
-          />
-
-          <Route
-            path="/orders/:id"
-            element={<OrderDetails />}
-          />
-
-          <Route
-            path="/profile"
-            element={<Profile />}
-          />
-        </Route>
-
-        {/* Store 404 */}
-        <Route
-          path="*"
-          element={<NotFound />}
-        />
-      </Route>
-
-      {/* ADMIN PANEL */}
-
-      <Route element={<AdminRoute />}>
-        <Route element={<AdminLayout />}>
-
-          {/* Dashboard */}
-          <Route
-            path="/admin"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  Admin Dashboard
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage your Fernwood Furniture store.
-                </p>
-              </div>
-            }
-          />
-
-          {/* Products */}
-          <Route
-            path="/admin/products"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  Products
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage your products.
-                </p>
-              </div>
-            }
-          />
-
-          {/* Categories */}
-          <Route
-            path="/admin/categories"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  Categories
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage your product categories.
-                </p>
-              </div>
-            }
-          />
-
-          {/* Inventory */}
-          <Route
-            path="/admin/inventory"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  Inventory
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage product inventory and stock.
-                </p>
-              </div>
-            }
-          />
-
-          {/* Reviews */}
-          <Route
-            path="/admin/reviews"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  Reviews
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage customer product reviews.
-                </p>
-              </div>
-            }
-          />
-
-          {/* 3D Models */}
-          <Route
-            path="/admin/3d-models"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  3D Models
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage product 3D models.
-                </p>
-              </div>
-            }
-          />
-
-          {/* Orders */}
-          <Route
-            path="/admin/orders"
-            element={
-              <div>
-                <h1 className="text-2xl font-semibold">
-                  Orders
-                </h1>
-
-                <p className="mt-2 text-[#66736B]">
-                  Manage customer orders.
-                </p>
-              </div>
-            }
-          />
-
-        </Route>
-      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
-};
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  );
+}
 
 export default App;

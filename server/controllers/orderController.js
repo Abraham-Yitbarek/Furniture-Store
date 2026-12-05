@@ -15,7 +15,11 @@ const getId = (value) => {
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-const handleError = (res, error, message = "Something went wrong") => {
+const handleError = (
+  res,
+  error,
+  message = "Something went wrong"
+) => {
   console.error(error);
 
   if (error.code === "23503") {
@@ -68,14 +72,20 @@ const getShipmentFields = (body = {}) => {
 // ============================================================
 
 // GET /api/orders
-// Private
+// Private - Get logged-in customer's orders
 export const getOrders = asyncHandler(async (req, res) => {
   try {
-    const orders = await Order.findByUserId(req.user.id);
+    // IMPORTANT:
+    // The Order model defines findByUser(), not findByUserId().
+    const orders = await Order.findByUser(req.user.id);
 
-    res.status(200).json(orders);
+    return res.status(200).json(orders);
   } catch (error) {
-    handleError(res, error, "Failed to fetch orders");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch orders"
+    );
   }
 });
 
@@ -85,9 +95,13 @@ export const getAdminOrders = asyncHandler(async (req, res) => {
   try {
     const orders = await Order.findAll();
 
-    res.status(200).json(orders);
+    return res.status(200).json(orders);
   } catch (error) {
-    handleError(res, error, "Failed to fetch admin orders");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch admin orders"
+    );
   }
 });
 
@@ -111,15 +125,22 @@ export const getOrderById = asyncHandler(async (req, res) => {
       });
     }
 
-    if (!req.user.is_admin && order.user_id !== req.user.id) {
+    if (
+      !req.user.is_admin &&
+      Number(order.user_id) !== Number(req.user.id)
+    ) {
       return res.status(403).json({
         message: "Not authorized to access this order",
       });
     }
 
-    res.status(200).json(order);
+    return res.status(200).json(order);
   } catch (error) {
-    handleError(res, error, "Failed to fetch order");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch order"
+    );
   }
 });
 
@@ -131,12 +152,13 @@ export const createOrder = asyncHandler(async (req, res) => {
     shippingAddress,
     paymentMethod,
     subtotal,
+    itemsPrice,
     shippingPrice = 0,
     taxPrice = 0,
     totalPrice,
   } = req.body;
 
-  if (!items || !Array.isArray(items) || items.length === 0) {
+  if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({
       message: "Order must contain at least one item",
     });
@@ -154,15 +176,19 @@ export const createOrder = asyncHandler(async (req, res) => {
       items,
       shippingAddress,
       paymentMethod,
-      subtotal,
+      itemsPrice: itemsPrice ?? subtotal ?? 0,
       shippingPrice,
       taxPrice,
       totalPrice,
     });
 
-    res.status(201).json(order);
+    return res.status(201).json(order);
   } catch (error) {
-    handleError(res, error, "Failed to create order");
+    return handleError(
+      res,
+      error,
+      "Failed to create order"
+    );
   }
 });
 
@@ -195,9 +221,13 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 
     const updatedOrder = await Order.updateStatus(id, status);
 
-    res.status(200).json(updatedOrder);
+    return res.status(200).json(updatedOrder);
   } catch (error) {
-    handleError(res, error, "Failed to update order status");
+    return handleError(
+      res,
+      error,
+      "Failed to update order status"
+    );
   }
 });
 
@@ -221,17 +251,27 @@ export const cancelOrder = asyncHandler(async (req, res) => {
       });
     }
 
-    if (!req.user.is_admin && order.user_id !== req.user.id) {
+    if (
+      !req.user.is_admin &&
+      Number(order.user_id) !== Number(req.user.id)
+    ) {
       return res.status(403).json({
         message: "Not authorized to cancel this order",
       });
     }
 
-    const updatedOrder = await Order.updateStatus(id, "cancelled");
+    const updatedOrder = await Order.updateStatus(
+      id,
+      "cancelled"
+    );
 
-    res.status(200).json(updatedOrder);
+    return res.status(200).json(updatedOrder);
   } catch (error) {
-    handleError(res, error, "Failed to cancel order");
+    return handleError(
+      res,
+      error,
+      "Failed to cancel order"
+    );
   }
 });
 
@@ -259,7 +299,10 @@ export const getOrderItems = asyncHandler(async (req, res) => {
       });
     }
 
-    if (!req.user.is_admin && order.user_id !== req.user.id) {
+    if (
+      !req.user.is_admin &&
+      Number(order.user_id) !== Number(req.user.id)
+    ) {
       return res.status(403).json({
         message: "Not authorized to access this order",
       });
@@ -267,9 +310,13 @@ export const getOrderItems = asyncHandler(async (req, res) => {
 
     const items = await Order.findItems(orderId);
 
-    res.status(200).json(items);
+    return res.status(200).json(items);
   } catch (error) {
-    handleError(res, error, "Failed to fetch order items");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch order items"
+    );
   }
 });
 
@@ -297,7 +344,10 @@ export const getPayment = asyncHandler(async (req, res) => {
       });
     }
 
-    if (!req.user.is_admin && order.user_id !== req.user.id) {
+    if (
+      !req.user.is_admin &&
+      Number(order.user_id) !== Number(req.user.id)
+    ) {
       return res.status(403).json({
         message: "Not authorized to access this payment",
       });
@@ -311,9 +361,13 @@ export const getPayment = asyncHandler(async (req, res) => {
       });
     }
 
-    res.status(200).json(payment);
+    return res.status(200).json(payment);
   } catch (error) {
-    handleError(res, error, "Failed to fetch payment");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch payment"
+    );
   }
 });
 
@@ -355,7 +409,10 @@ export const createPayment = asyncHandler(async (req, res) => {
       });
     }
 
-    if (!req.user.is_admin && order.user_id !== req.user.id) {
+    if (
+      !req.user.is_admin &&
+      Number(order.user_id) !== Number(req.user.id)
+    ) {
       return res.status(403).json({
         message: "Not authorized to make payment for this order",
       });
@@ -376,9 +433,13 @@ export const createPayment = asyncHandler(async (req, res) => {
       transactionId,
     });
 
-    res.status(201).json(payment);
+    return res.status(201).json(payment);
   } catch (error) {
-    handleError(res, error, "Failed to create payment");
+    return handleError(
+      res,
+      error,
+      "Failed to create payment"
+    );
   }
 });
 
@@ -412,9 +473,13 @@ export const updatePayment = asyncHandler(async (req, res) => {
       transactionId,
     });
 
-    res.status(200).json(updatedPayment);
+    return res.status(200).json(updatedPayment);
   } catch (error) {
-    handleError(res, error, "Failed to update payment");
+    return handleError(
+      res,
+      error,
+      "Failed to update payment"
+    );
   }
 });
 
@@ -442,7 +507,10 @@ export const getShipment = asyncHandler(async (req, res) => {
       });
     }
 
-    if (!req.user.is_admin && order.user_id !== req.user.id) {
+    if (
+      !req.user.is_admin &&
+      Number(order.user_id) !== Number(req.user.id)
+    ) {
       return res.status(403).json({
         message: "Not authorized to access this shipment",
       });
@@ -457,9 +525,13 @@ export const getShipment = asyncHandler(async (req, res) => {
       });
     }
 
-    res.status(200).json(shipment);
+    return res.status(200).json(shipment);
   } catch (error) {
-    handleError(res, error, "Failed to fetch shipment");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch shipment"
+    );
   }
 });
 
@@ -498,9 +570,13 @@ export const createShipment = asyncHandler(async (req, res) => {
       ...shipmentFields,
     });
 
-    res.status(201).json(shipment);
+    return res.status(201).json(shipment);
   } catch (error) {
-    handleError(res, error, "Failed to create shipment");
+    return handleError(
+      res,
+      error,
+      "Failed to create shipment"
+    );
   }
 });
 
@@ -552,8 +628,12 @@ export const updateShipment = asyncHandler(async (req, res) => {
       });
     }
 
-    res.status(200).json(updatedShipment);
+    return res.status(200).json(updatedShipment);
   } catch (error) {
-    handleError(res, error, "Failed to update shipment");
+    return handleError(
+      res,
+      error,
+      "Failed to update shipment"
+    );
   }
 });

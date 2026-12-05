@@ -1,17 +1,15 @@
+
 import pool from "../config/db.js";
 
 const Cart = {
   async create(userId) {
     const query = `
-      INSERT INTO carts (
-        user_id
-      )
+      INSERT INTO carts (user_id)
       VALUES ($1)
       RETURNING *
     `;
 
     const { rows } = await pool.query(query, [userId]);
-
     return rows[0];
   },
 
@@ -23,7 +21,6 @@ const Cart = {
     `;
 
     const { rows } = await pool.query(query, [id]);
-
     return rows[0] || null;
   },
 
@@ -38,7 +35,6 @@ const Cart = {
     `;
 
     const { rows } = await pool.query(query, [userId]);
-
     return rows[0] || null;
   },
 
@@ -51,7 +47,6 @@ const Cart = {
     `;
 
     const { rows } = await pool.query(query, [userId]);
-
     return rows;
   },
 
@@ -81,12 +76,17 @@ const Cart = {
         pv.size,
         p.id AS product_id,
         p.name AS product_name,
-        p.slug AS product_slug
+        p.slug AS product_slug,
+        p.images AS product_image_url
+
       FROM cart_items ci
+
       JOIN product_variants pv
         ON pv.id = ci.product_variant_id
+
       JOIN products p
         ON p.id = pv.product_id
+
       WHERE ci.cart_id = $1
       ORDER BY ci.created_at ASC
     `;
@@ -98,7 +98,7 @@ const Cart = {
 
     return {
       ...cartRows[0],
-      items: itemRows
+      items: itemRows,
     };
   },
 
@@ -106,7 +106,7 @@ const Cart = {
     cartId,
     productVariantId,
     quantity = 1,
-    unitPrice
+    unitPrice,
   }) {
     const query = `
       INSERT INTO cart_items (
@@ -130,14 +130,10 @@ const Cart = {
       cartId,
       productVariantId,
       quantity,
-      unitPrice
+      unitPrice,
     ];
 
-    const { rows } = await pool.query(
-      query,
-      values
-    );
-
+    const { rows } = await pool.query(query, values);
     return rows[0];
   },
 
@@ -148,11 +144,7 @@ const Cart = {
       WHERE id = $1
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [cartItemId]
-    );
-
+    const { rows } = await pool.query(query, [cartItemId]);
     return rows[0] || null;
   },
 
@@ -166,10 +158,10 @@ const Cart = {
       RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [quantity, cartItemId]
-    );
+    const { rows } = await pool.query(query, [
+      quantity,
+      cartItemId,
+    ]);
 
     return rows[0] || null;
   },
@@ -181,11 +173,7 @@ const Cart = {
       RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [cartItemId]
-    );
-
+    const { rows } = await pool.query(query, [cartItemId]);
     return rows[0] || null;
   },
 
@@ -196,7 +184,6 @@ const Cart = {
     `;
 
     await pool.query(query, [cartId]);
-
     return true;
   },
 
@@ -210,10 +197,10 @@ const Cart = {
       RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [status, cartId]
-    );
+    const { rows } = await pool.query(query, [
+      status,
+      cartId,
+    ]);
 
     return rows[0] || null;
   },
@@ -225,13 +212,9 @@ const Cart = {
       RETURNING id
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [cartId]
-    );
-
+    const { rows } = await pool.query(query, [cartId]);
     return rows[0] || null;
-  }
+  },
 };
 
 export default Cart;
