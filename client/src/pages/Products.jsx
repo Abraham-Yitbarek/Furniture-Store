@@ -9,6 +9,7 @@ import {
   X,
   ArrowRight,
   Heart,
+  Star,
 } from "lucide-react";
 
 import CustomerNavbar from "../components/layout/CustomerNavbar.jsx";
@@ -127,7 +128,6 @@ const getStoredToken = () => {
 // WISHLIST RESPONSE HELPERS
 // ==========================================
 
-// Backend returns raw wishlist objects.
 const getWishlistObject = (response) =>
   response?.wishlist ||
   response?.data?.wishlist ||
@@ -135,7 +135,6 @@ const getWishlistObject = (response) =>
   response ||
   null;
 
-// Backend GET /wishlist returns a raw array.
 const getWishlistArray = (response) => {
   if (Array.isArray(response)) return response;
 
@@ -154,7 +153,6 @@ const getWishlistArray = (response) => {
   return [];
 };
 
-// Backend GET /wishlist/:id returns wishlist with items.
 const getWishlistItems = (response) => {
   const wishlist = getWishlistObject(response);
 
@@ -246,8 +244,6 @@ const isActiveVariant = (variant) =>
 // WISHLIST SERVICE HELPERS
 // ==========================================
 
-// Always find the existing default wishlist first.
-// Create one only when the user has none.
 const getOrCreateDefaultWishlist = async () => {
   let wishlist = null;
 
@@ -288,7 +284,6 @@ const getOrCreateDefaultWishlist = async () => {
   return wishlist;
 };
 
-// Retrieve the active variant for a product.
 const getActiveProductVariantId = async (product) => {
   let productVariantId = getProductVariantId(product);
 
@@ -323,7 +318,6 @@ const getActiveProductVariantId = async (product) => {
   return productVariantId;
 };
 
-// Load actual saved items from the database.
 const fetchWishlistItems = async (wishlistId) => {
   const response = await getWishlistById(wishlistId);
 
@@ -335,7 +329,6 @@ const fetchWishlistItems = async (wishlistId) => {
   };
 };
 
-// Convert database items into the saved-items state.
 const buildSavedItems = (items) => {
   const saved = {};
 
@@ -530,10 +523,6 @@ function Products() {
     }));
 
     try {
-      // --------------------------------------
-      // REMOVE EXISTING ITEM
-      // --------------------------------------
-
       if (savedItems[productId]) {
         const itemId = savedItems[productId].itemId;
 
@@ -545,7 +534,6 @@ function Products() {
 
         await removeFromWishlist(itemId);
 
-        // Confirm removal using the database.
         const activeWishlistId =
           wishlistId ||
           getWishlistId(await getOrCreateDefaultWishlist());
@@ -557,10 +545,6 @@ function Products() {
         showNotice("Removed from your wishlist.");
         return;
       }
-
-      // --------------------------------------
-      // FIND DEFAULT WISHLIST
-      // --------------------------------------
 
       let activeWishlistId = wishlistId;
 
@@ -576,25 +560,13 @@ function Products() {
         setWishlistId(activeWishlistId);
       }
 
-      // --------------------------------------
-      // GET REAL PRODUCT VARIANT ID
-      // --------------------------------------
-
       const productVariantId =
         await getActiveProductVariantId(product);
-
-      // --------------------------------------
-      // ADD PRODUCT VARIANT
-      // --------------------------------------
 
       const addResponse = await addToWishlist({
         wishlistId: activeWishlistId,
         productVariantId,
       });
-
-      // --------------------------------------
-      // VERIFY DATABASE RESULT
-      // --------------------------------------
 
       const { items } = await fetchWishlistItems(activeWishlistId);
 
@@ -611,7 +583,6 @@ function Products() {
         );
       }
 
-      // Only mark as saved after the database confirms it.
       setSavedItems((previous) => ({
         ...previous,
         [productId]: {
@@ -1011,6 +982,9 @@ function Products() {
                   const isSaved = Boolean(savedItems[productId]);
                   const isSaving = Boolean(wishlistLoading[productId]);
 
+                  const rating = Number(product.rating || 0);
+                  const reviewCount = Number(product.num_reviews || 0);
+
                   return (
                     <article
                       key={productId}
@@ -1102,6 +1076,7 @@ function Products() {
                           {product.name}
                         </h3>
 
+                        {/* PRODUCT PRICE */}
                         <div className="mt-3 flex items-center gap-2">
                           {hasDiscount ? (
                             <>
@@ -1116,6 +1091,43 @@ function Products() {
                           ) : (
                             <span className="text-sm font-bold text-[#30251D]">
                               {formatPrice(product.price)}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* PRODUCT RATING - BOTTOM OF CARD */}
+                        <div className="mt-3 flex min-h-[20px] items-center gap-2">
+                          {reviewCount > 0 ? (
+                            <>
+                              <div
+                                className="flex items-center gap-0.5"
+                                aria-label={`${rating.toFixed(1)} out of 5 stars`}
+                              >
+                                {[1, 2, 3, 4, 5].map((number) => (
+                                  <Star
+                                    key={number}
+                                    size={14}
+                                    className={
+                                      number <= Math.round(rating)
+                                        ? "fill-[#B58A52] text-[#B58A52]"
+                                        : "text-[#DED5CA]"
+                                    }
+                                  />
+                                ))}
+                              </div>
+
+                              <span className="text-xs font-semibold text-[#57483B]">
+                                {rating.toFixed(1)}
+                              </span>
+
+                              <span className="text-xs text-[#8C7C6C]">
+                                ({reviewCount}{" "}
+                                {reviewCount === 1 ? "review" : "reviews"})
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-xs text-[#9B8977]">
+                              No reviews yet
                             </span>
                           )}
                         </div>

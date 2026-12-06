@@ -151,7 +151,6 @@ function CustomerNavbar() {
 
             {profileOpen && (
               <>
-                {/* Backdrop */}
                 <button
                   type="button"
                   aria-label="Close profile menu"
@@ -159,7 +158,6 @@ function CustomerNavbar() {
                   onClick={() => setProfileOpen(false)}
                 />
 
-                {/* Dropdown */}
                 <div className="absolute right-0 top-[58px] z-50 w-[290px] overflow-hidden rounded-2xl border border-[#EAE5DE] bg-white shadow-2xl shadow-[#211B16]/10">
 
                   {/* User Information */}
@@ -181,56 +179,46 @@ function CustomerNavbar() {
 
                   {/* Menu Items */}
                   <div className="space-y-1 p-2.5">
-
-                    {/* My Profile */}
                     <Link
                       to="/profile"
                       onClick={() => setProfileOpen(false)}
                       className="group flex items-center gap-3 rounded-xl px-3.5 py-3 transition hover:bg-[#F8F5EF]"
                     >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F3EDE4] text-[#8B5E3C] transition group-hover:bg-[#EAE0D3]">
-                        <User size={17} strokeWidth={1.8} />
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F3EDE4] text-[#8B5E3C]">
+                        <User size={17} />
                       </div>
 
-                      <span className="flex-1 text-[12px] font-semibold text-[#39332D] transition group-hover:text-[#A17C50]">
+                      <span className="flex-1 text-[12px] font-semibold text-[#39332D]">
                         My Profile
                       </span>
 
-                      <ArrowRight
-                        size={14}
-                        className="text-[#B5A99B] transition group-hover:translate-x-1 group-hover:text-[#A17C50]"
-                      />
+                      <ArrowRight size={14} className="text-[#B5A99B]" />
                     </Link>
 
-                    {/* My Wishlist */}
                     <Link
                       to="/wishlist"
                       onClick={() => setProfileOpen(false)}
                       className="group flex items-center gap-3 rounded-xl px-3.5 py-3 transition hover:bg-[#F8F5EF]"
                     >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F3EDE4] text-[#8B5E3C] transition group-hover:bg-[#EAE0D3]">
-                        <Heart size={17} strokeWidth={1.8} />
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#F3EDE4] text-[#8B5E3C]">
+                        <Heart size={17} />
                       </div>
 
-                      <span className="flex-1 text-[12px] font-semibold text-[#39332D] transition group-hover:text-[#A17C50]">
+                      <span className="flex-1 text-[12px] font-semibold text-[#39332D]">
                         My Wishlist
                       </span>
 
-                      <ArrowRight
-                        size={14}
-                        className="text-[#B5A99B] transition group-hover:translate-x-1 group-hover:text-[#A17C50]"
-                      />
+                      <ArrowRight size={14} className="text-[#B5A99B]" />
                     </Link>
 
-                    {/* Sign Out */}
                     <div className="my-2 border-t border-[#EEE9E2]" />
 
                     <button
                       onClick={handleLogout}
                       className="group flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left transition hover:bg-red-50"
                     >
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-500 transition group-hover:bg-red-100">
-                        <LogOut size={17} strokeWidth={1.8} />
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-red-50 text-red-500">
+                        <LogOut size={17} />
                       </div>
 
                       <span className="text-[12px] font-semibold text-red-600">
@@ -286,14 +274,20 @@ function CustomerNavbar() {
               { to: "/cart", label: "Shopping Cart" },
               { to: "/profile", label: "My Profile" },
             ].map((item) => (
-              <Link
+              <NavLink
                 key={item.to}
                 to={item.to}
                 onClick={() => setMenuOpen(false)}
-                className="rounded-xl px-4 py-3 text-[13px] font-semibold text-[#39332D] transition hover:bg-white hover:text-[#A17C50]"
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-xl px-4 py-3 text-[13px] font-semibold transition ${
+                    isActive
+                      ? "bg-white text-[#A17C50]"
+                      : "text-[#39332D] hover:bg-white hover:text-[#A17C50]"
+                  }`
+                }
               >
                 {item.label}
-              </Link>
+              </NavLink>
             ))}
 
             {/* Mobile User Information */}

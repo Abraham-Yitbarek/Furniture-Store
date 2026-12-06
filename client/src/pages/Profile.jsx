@@ -22,6 +22,7 @@ import {
   Save,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Trash2,
   User,
   UserRound,
@@ -51,6 +52,16 @@ import {
   cancelOrder,
 } from "../services/orderApi.js";
 
+import {
+  getEligibleProducts,
+  createReview,
+  updateReview,
+} from "../services/reviewApi.js";
+
+// ============================================================
+// CONSTANTS
+// ============================================================
+
 const emptyAddress = {
   label: "Home",
   fullName: "",
@@ -70,6 +81,10 @@ const tabs = [
   { id: "addresses", label: "My addresses", icon: MapPin },
   { id: "orders", label: "My orders", icon: Package },
 ];
+
+// ============================================================
+// GENERAL HELPERS
+// ============================================================
 
 const formatPrice = (value) =>
   new Intl.NumberFormat("en-US", {
@@ -151,6 +166,15 @@ const getOrderStatus = (status = "") => {
   };
 };
 
+const canRateOrder = (order) => {
+  const status = String(order?.status || "")
+    .toLowerCase()
+    .trim()
+    .replaceAll(" ", "_");
+
+  return ["delivered", "completed"].includes(status);
+};
+
 const getOrderId = (order) =>
   order?.order_number || order?.orderNumber || order?.id || "—";
 
@@ -227,6 +251,38 @@ const canCancelOrder = (status = "") =>
     String(status).toLowerCase().replaceAll(" ", "_")
   );
 
+// ============================================================
+// REVIEW HELPERS
+// ============================================================
+
+const getEligibleProductId = (product) =>
+  product?.product_id ||
+  product?.productId ||
+  product?.id;
+
+const getEligibleProductName = (product) =>
+  product?.name ||
+  product?.product_name ||
+  "Furniture item";
+
+const getEligibleProductImage = (product) => {
+  const image = product?.image || product?.images?.[0];
+
+  if (!image) return "";
+
+  if (image.startsWith("http")) return image;
+
+  const serverURL = (
+    import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+  ).replace(/\/api\/?$/, "");
+
+  return `${serverURL}${image.startsWith("/") ? "" : "/"}${image}`;
+};
+
+// ============================================================
+// SECTION HEADING
+// ============================================================
+
 function SectionHeading({ eyebrow, title, description, action }) {
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -234,19 +290,26 @@ function SectionHeading({ eyebrow, title, description, action }) {
         <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.28em] text-[#A17C50]">
           {eyebrow}
         </p>
+
         <h2 className="font-serif text-3xl font-medium tracking-tight text-[#211B16] sm:text-[2.45rem]">
           {title}
         </h2>
+
         {description && (
           <p className="mt-2 max-w-xl text-sm leading-6 text-[#8B8177]">
             {description}
           </p>
         )}
       </div>
+
       {action}
     </div>
   );
 }
+
+// ============================================================
+// EMPTY STATE
+// ============================================================
 
 function EmptyState({ icon: Icon, title, description, action }) {
   return (
@@ -254,29 +317,40 @@ function EmptyState({ icon: Icon, title, description, action }) {
       <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-[#F0E7DC] text-[#8B5E3C]">
         <Icon size={27} strokeWidth={1.5} />
       </div>
+
       <h3 className="font-serif text-2xl text-[#211B16]">{title}</h3>
+
       <p className="mt-2 max-w-sm text-sm leading-6 text-[#8B8177]">
         {description}
       </p>
+
       {action && <div className="mt-6">{action}</div>}
     </div>
   );
 }
 
+// ============================================================
+// STAT CARD
+// ============================================================
+
 function StatCard({ icon: Icon, label, value, note }) {
   return (
     <div className="group relative overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white p-5 transition duration-300 hover:-translate-y-1 hover:border-[#C9AE91] hover:shadow-[0_15px_35px_rgba(53,39,25,0.07)] sm:p-6">
       <div className="absolute -right-5 -top-5 h-24 w-24 rounded-full bg-[#F8F3EC] transition-transform duration-500 group-hover:scale-125" />
+
       <div className="relative flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#9A8D80]">
             {label}
           </p>
+
           <p className="mt-3 font-serif text-3xl font-medium tracking-tight text-[#211B16] sm:text-4xl">
             {value}
           </p>
+
           <p className="mt-2 text-xs text-[#A0968B]">{note}</p>
         </div>
+
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F2EADF] text-[#8B5E3C]">
           <Icon size={20} strokeWidth={1.6} />
         </div>
@@ -285,12 +359,17 @@ function StatCard({ icon: Icon, label, value, note }) {
   );
 }
 
+// ============================================================
+// FORM FIELD
+// ============================================================
+
 function Field({ label, value, onChange, placeholder, type = "text" }) {
   return (
     <label className="block">
       <span className="mb-2 block text-[10px] font-bold uppercase tracking-[0.17em] text-[#76695D]">
         {label}
       </span>
+
       <input
         type={type}
         value={value ?? ""}
@@ -302,6 +381,10 @@ function Field({ label, value, onChange, placeholder, type = "text" }) {
   );
 }
 
+// ============================================================
+// ADDRESS CARD
+// ============================================================
+
 function AddressCard({ address, onEdit, onDelete, onSetDefault }) {
   return (
     <article className="group relative overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white p-5 transition duration-300 hover:border-[#C9AE91] hover:shadow-[0_15px_35px_rgba(53,39,25,0.06)] sm:p-6">
@@ -312,17 +395,20 @@ function AddressCard({ address, onEdit, onDelete, onSetDefault }) {
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F1E9DE] text-[#8B5E3C]">
             <MapPin size={19} />
           </div>
+
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold text-[#211B16]">
                 {address.label || "Address"}
               </h3>
+
               {address.isDefault && (
                 <span className="rounded-full border border-[#D8C3A9] bg-[#F8F2E9] px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.13em] text-[#8B5E3C]">
                   Default
                 </span>
               )}
             </div>
+
             <p className="mt-1 text-xs text-[#9A8D80]">Delivery address</p>
           </div>
         </div>
@@ -336,6 +422,7 @@ function AddressCard({ address, onEdit, onDelete, onSetDefault }) {
           >
             <Edit3 size={16} />
           </button>
+
           <button
             type="button"
             onClick={onDelete}
@@ -351,12 +438,15 @@ function AddressCard({ address, onEdit, onDelete, onSetDefault }) {
         <p className="font-semibold text-[#30271F]">{address.fullName}</p>
         <p>{address.line1}</p>
         {address.line2 && <p>{address.line2}</p>}
+
         <p>
           {[address.city, address.region, address.postalCode]
             .filter(Boolean)
             .join(", ")}
         </p>
+
         <p>{address.country}</p>
+
         {address.phone && (
           <p className="flex items-center gap-2 pt-1 text-xs text-[#918579]">
             <Phone size={13} />
@@ -377,6 +467,10 @@ function AddressCard({ address, onEdit, onDelete, onSetDefault }) {
     </article>
   );
 }
+
+// ============================================================
+// ADDRESS MODAL
+// ============================================================
 
 function AddressModal({
   open,
@@ -410,13 +504,16 @@ function AddressModal({
               <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#C49A6C]">
                 Your delivery details
               </p>
+
               <h3 className="mt-2 font-serif text-3xl">
                 {editing ? "Edit address" : "Add a new address"}
               </h3>
+
               <p className="mt-2 text-sm text-white/55">
                 Keep your delivery information up to date.
               </p>
             </div>
+
             <button
               type="button"
               onClick={onClose}
@@ -436,21 +533,25 @@ function AddressModal({
               onChange={(e) => updateField("label", e.target.value)}
               placeholder="Home, Office..."
             />
+
             <Field
               label="Full name"
               value={addressForm.fullName}
               onChange={(e) => updateField("fullName", e.target.value)}
             />
+
             <Field
               label="Phone number"
               value={addressForm.phone}
               onChange={(e) => updateField("phone", e.target.value)}
             />
+
             <Field
               label="Country"
               value={addressForm.country}
               onChange={(e) => updateField("country", e.target.value)}
             />
+
             <div className="sm:col-span-2">
               <Field
                 label="Address line 1"
@@ -459,6 +560,7 @@ function AddressModal({
                 placeholder="Street address"
               />
             </div>
+
             <div className="sm:col-span-2">
               <Field
                 label="Address line 2 (optional)"
@@ -467,16 +569,19 @@ function AddressModal({
                 placeholder="Apartment, suite, unit..."
               />
             </div>
+
             <Field
               label="City"
               value={addressForm.city}
               onChange={(e) => updateField("city", e.target.value)}
             />
+
             <Field
               label="Region / State"
               value={addressForm.region}
               onChange={(e) => updateField("region", e.target.value)}
             />
+
             <Field
               label="Postal code"
               value={addressForm.postalCode}
@@ -491,6 +596,7 @@ function AddressModal({
               onChange={(e) => updateField("isDefault", e.target.checked)}
               className="h-4 w-4 accent-[#8B5E3C]"
             />
+
             <span className="text-sm text-[#5F554B]">
               Set as my default delivery address
             </span>
@@ -504,6 +610,7 @@ function AddressModal({
             >
               Cancel
             </button>
+
             <button
               type="submit"
               disabled={saving}
@@ -514,6 +621,7 @@ function AddressModal({
               ) : (
                 <Save size={15} />
               )}
+
               {editing ? "Save changes" : "Save address"}
             </button>
           </div>
@@ -522,6 +630,10 @@ function AddressModal({
     </div>
   );
 }
+
+// ============================================================
+// ORDER DETAILS MODAL
+// ============================================================
 
 function OrderDetailsModal({
   order,
@@ -894,6 +1006,357 @@ function OrderDetailsModal({
   );
 }
 
+// ============================================================
+// PRODUCT REVIEW MODAL - COMPACT, NO INTERNAL SCROLL
+// ============================================================
+
+function RateProductModal({
+  open,
+  order,
+  products,
+  selectedProductId,
+  onSelectProduct,
+  rating,
+  setRating,
+  comment,
+  setComment,
+  loading,
+  saving,
+  error,
+  onClearError,
+  onClose,
+  onSubmit,
+}) {
+  if (!open) return null;
+
+  const selectedProduct = products.find(
+    (product) =>
+      String(getEligibleProductId(product)) === String(selectedProductId)
+  );
+
+  const image = selectedProduct
+    ? getEligibleProductImage(selectedProduct)
+    : "";
+
+  const existingReview = Boolean(selectedProduct?.review_id);
+
+  return (
+    <div
+      className="fixed inset-0 z-[150] flex items-center justify-center bg-[#17120E]/75 px-3 py-3 backdrop-blur-md sm:px-5 sm:py-5"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose();
+      }}
+    >
+      <div className="relative flex max-h-[calc(100dvh-24px)] w-full max-w-2xl flex-col overflow-hidden rounded-[26px] border border-white/30 bg-[#FCFAF7] shadow-[0_30px_100px_rgba(0,0,0,0.35)] sm:max-h-[calc(100dvh-40px)]">
+        {/* Decorative top line */}
+        <div className="h-1.5 shrink-0 bg-gradient-to-r from-[#8B5E3C] via-[#C49A6C] to-[#E5D2B9]" />
+
+        {/* Modal header */}
+        <div className="relative shrink-0 overflow-hidden bg-[#211B16] px-5 py-5 text-white sm:px-8 sm:py-6">
+          <div className="pointer-events-none absolute -right-10 -top-24 h-56 w-56 rounded-full border border-white/[0.09]" />
+          <div className="pointer-events-none absolute -right-1 -top-16 h-40 w-40 rounded-full border border-white/[0.08]" />
+          <div className="pointer-events-none absolute bottom-0 right-0 h-36 w-36 bg-[radial-gradient(circle_at_bottom_right,rgba(196,154,108,0.2),transparent_70%)]" />
+
+          <div className="relative flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-[#C49A6C]/40 bg-[#C49A6C]/10 text-[#D7B58E] sm:h-12 sm:w-12">
+                <Star size={22} />
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-[#C49A6C] sm:text-[10px]">
+                  The Fernwood experience
+                </p>
+
+                <h2 className="mt-1 truncate font-serif text-2xl sm:text-3xl">
+                  Share your thoughts.
+                </h2>
+
+                <p className="mt-1 text-[11px] text-white/50 sm:text-xs">
+                  {order
+                    ? `Your experience with order #${getOrderId(order)}`
+                    : "Your product review"}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 text-white/65 transition hover:border-white/40 hover:bg-white/10 hover:text-white disabled:opacity-50 sm:h-10 sm:w-10"
+              aria-label="Close review form"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        {/* Modal content - no internal scrolling */}
+        <div className="min-h-0 flex-1 overflow-hidden p-4 sm:p-7">
+          {error && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+              <div className="flex min-w-0 items-center gap-2">
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{error}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClearError}
+                aria-label="Dismiss review error"
+                className="shrink-0 rounded-md p-1 transition hover:bg-red-100"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="flex min-h-[280px] flex-col items-center justify-center text-center">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F1E9DE]">
+                <LoaderCircle
+                  size={27}
+                  className="animate-spin text-[#8B5E3C]"
+                />
+              </div>
+
+              <p className="mt-4 font-serif text-xl text-[#211B16]">
+                Preparing your review.
+              </p>
+
+              <p className="mt-1 text-xs text-[#94877B]">
+                Finding your delivered purchases...
+              </p>
+            </div>
+          ) : products.length === 0 ? (
+            <div className="flex min-h-[270px] flex-col items-center justify-center px-3 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F1E9DE] text-[#8B5E3C]">
+                <Package size={28} strokeWidth={1.5} />
+              </div>
+
+              <h3 className="mt-4 font-serif text-2xl text-[#211B16]">
+                No products available to review.
+              </h3>
+
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#8B8177]">
+                We couldn't find eligible products for this order. Only
+                products from delivered purchases can be reviewed.
+              </p>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="mt-5 rounded-xl bg-[#211B16] px-7 py-3 text-[10px] font-bold uppercase tracking-[0.15em] text-white transition hover:bg-[#493526]"
+              >
+                Close window
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={onSubmit}
+              className="flex h-full flex-col justify-between gap-3 sm:gap-4"
+            >
+              <div className="space-y-3 sm:space-y-4">
+                {/* Product selector */}
+                {products.length > 1 && (
+                  <label className="block">
+                    <span className="mb-1.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-[#8B5E3C]">
+                      Choose a purchased product
+                    </span>
+
+                    <select
+                      value={selectedProductId || ""}
+                      onChange={(event) =>
+                        onSelectProduct(event.target.value)
+                      }
+                      className="w-full rounded-xl border border-[#E5DACE] bg-white px-3.5 py-2.5 text-sm font-medium text-[#30271F] outline-none transition focus:border-[#A17C50] focus:ring-4 focus:ring-[#A17C50]/10"
+                    >
+                      {products.map((product) => (
+                        <option
+                          key={getEligibleProductId(product)}
+                          value={getEligibleProductId(product)}
+                        >
+                          {getEligibleProductName(product)}
+                          {product.review_id ? " (Edit review)" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {/* Product card */}
+                {selectedProduct && (
+                  <div className="flex items-center gap-3 rounded-2xl border border-[#E9E2D8] bg-white p-3 sm:gap-4 sm:p-4">
+                    <div className="relative flex h-[66px] w-[66px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F3ECE2] sm:h-[76px] sm:w-[76px]">
+                      {image ? (
+                        <img
+                          src={image}
+                          alt={getEligibleProductName(selectedProduct)}
+                          className="h-full w-full object-cover"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
+                      ) : (
+                        <Package
+                          size={25}
+                          className="text-[#A17C50]"
+                        />
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.17em] text-[#A17C50]">
+                        Your purchased piece
+                      </p>
+
+                      <h3 className="mt-1 truncate font-serif text-lg text-[#211B16] sm:text-xl">
+                        {getEligibleProductName(selectedProduct)}
+                      </h3>
+
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#F3ECE2] px-2.5 py-1 text-[9px] font-semibold text-[#805638]">
+                          <CheckCircle2 size={11} />
+                          Verified purchase
+                        </span>
+
+                        {existingReview && (
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[9px] font-semibold text-emerald-700">
+                            Editing review
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Star rating */}
+                <div className="rounded-2xl border border-[#E9E2D8] bg-[#F8F4EE] px-4 py-3 sm:px-5 sm:py-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.17em] text-[#8B5E3C]">
+                        Your rating
+                      </p>
+
+                      <p className="mt-1 font-serif text-lg text-[#30271F]">
+                        How was your experience?
+                      </p>
+                    </div>
+
+                    <div className="rounded-full border border-[#E4D5C3] bg-white px-3 py-1.5">
+                      <span className="font-serif text-lg font-semibold text-[#8B5E3C]">
+                        {rating}
+                      </span>
+                      <span className="ml-1 text-[10px] text-[#A0968B]">
+                        / 5
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-2 flex items-center gap-1.5 sm:gap-2">
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        onClick={() => setRating(star)}
+                        aria-label={`Rate ${star} out of 5`}
+                        aria-pressed={star <= rating}
+                        className="flex h-9 w-9 items-center justify-center rounded-lg transition duration-200 hover:scale-110 hover:bg-white focus:outline-none focus:ring-2 focus:ring-[#A17C50]/40 sm:h-10 sm:w-10"
+                      >
+                        <Star
+                          size={25}
+                          strokeWidth={1.7}
+                          className={
+                            star <= rating
+                              ? "fill-[#C49A6C] text-[#C49A6C]"
+                              : "text-[#D8CFC4]"
+                          }
+                        />
+                      </button>
+                    ))}
+
+                    <span className="ml-2 text-[10px] font-semibold text-[#8B8177]">
+                      {rating === 5
+                        ? "Excellent"
+                        : rating === 4
+                          ? "Very good"
+                          : rating === 3
+                            ? "Good"
+                            : rating === 2
+                              ? "Fair"
+                              : "Needs improvement"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Comment */}
+                <label className="block">
+                  <span className="mb-1.5 flex items-center justify-between gap-3">
+                    <span className="text-[9px] font-bold uppercase tracking-[0.17em] text-[#8B5E3C]">
+                      Your review
+                    </span>
+
+                    <span className="text-[9px] text-[#A0968B]">
+                      {comment.length}/2000
+                    </span>
+                  </span>
+
+                  <textarea
+                    value={comment}
+                    onChange={(event) => setComment(event.target.value)}
+                    rows={3}
+                    maxLength={2000}
+                    required
+                    placeholder="What did you love about this piece? Share your experience..."
+                    className="block w-full resize-none rounded-xl border border-[#E5DACE] bg-white px-4 py-3 text-sm leading-5 text-[#30271F] outline-none transition placeholder:text-[#B5AAA0] focus:border-[#A17C50] focus:ring-4 focus:ring-[#A17C50]/10"
+                  />
+                </label>
+              </div>
+
+              {/* Footer actions */}
+              <div className="flex flex-col-reverse gap-2 border-t border-[#EAE3DA] pt-3 sm:flex-row sm:items-center sm:justify-between sm:pt-4">
+                <p className="hidden text-[10px] text-[#A0968B] sm:block">
+                  Thank you for choosing Fernwood.
+                </p>
+
+                <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    disabled={saving}
+                    className="rounded-xl border border-[#DED4C8] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.13em] text-[#76695D] transition hover:border-[#C9AE91] hover:bg-[#F4EEE6] disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={saving || !selectedProduct}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#8B5E3C] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white shadow-[0_6px_16px_rgba(139,94,60,0.2)] transition hover:-translate-y-0.5 hover:bg-[#211B16] hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {saving ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <Star size={14} />
+                    )}
+
+                    {existingReview ? "Update review" : "Submit review"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// PROFILE PAGE
+// ============================================================
+
 export default function Profile() {
   const { logout } = useAuth();
   const navigate = useNavigate();
@@ -904,6 +1367,7 @@ export default function Profile() {
   const [savingAddress, setSavingAddress] = useState(false);
 
   const [profile, setProfile] = useState(null);
+
   const [profileForm, setProfileForm] = useState({
     first_name: "",
     last_name: "",
@@ -922,6 +1386,17 @@ export default function Profile() {
   const [editingAddressId, setEditingAddressId] = useState(null);
   const [addressForm, setAddressForm] = useState({ ...emptyAddress });
 
+  // Review modal state
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [rateOrder, setRateOrder] = useState(null);
+  const [rateProducts, setRateProducts] = useState([]);
+  const [selectedReviewProductId, setSelectedReviewProductId] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [loadingEligibleProducts, setLoadingEligibleProducts] = useState(false);
+  const [savingReview, setSavingReview] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -934,6 +1409,10 @@ export default function Profile() {
     setSuccess("");
     setError(message);
   };
+
+  // ============================================================
+  // LOAD PROFILE, ADDRESSES AND ORDERS
+  // ============================================================
 
   const loadPageData = useCallback(async () => {
     setLoading(true);
@@ -955,6 +1434,7 @@ export default function Profile() {
       }
 
       const profileResponse = profileResult.value;
+
       const customer =
         profileResponse?.customer ||
         profileResponse?.data?.customer ||
@@ -972,6 +1452,7 @@ export default function Profile() {
 
       if (addressResult.status === "fulfilled") {
         const addressResponse = addressResult.value;
+
         const addressList =
           addressResponse?.addresses ||
           addressResponse?.data?.addresses ||
@@ -990,6 +1471,7 @@ export default function Profile() {
 
       if (orderResult.status === "fulfilled") {
         const orderResponse = orderResult.value;
+
         const orderList =
           orderResponse?.orders ||
           orderResponse?.data?.orders ||
@@ -1003,6 +1485,7 @@ export default function Profile() {
       }
     } catch (err) {
       console.error("Load profile error:", err);
+
       setError(
         err?.response?.data?.message ||
           err?.message ||
@@ -1016,6 +1499,10 @@ export default function Profile() {
   useEffect(() => {
     loadPageData();
   }, [loadPageData]);
+
+  // ============================================================
+  // DERIVED PROFILE DATA
+  // ============================================================
 
   const fullName = useMemo(() => {
     const first = profileForm.first_name?.trim();
@@ -1066,18 +1553,24 @@ export default function Profile() {
     [orders]
   );
 
+  // ============================================================
+  // PROFILE HANDLERS
+  // ============================================================
+
   const handleProfileChange = (field, value) => {
     setProfileForm((previous) => ({ ...previous, [field]: value }));
   };
 
   const handleProfileSubmit = async (event) => {
     event.preventDefault();
+
     setSavingProfile(true);
     setError("");
     setSuccess("");
 
     try {
       const response = await updateCustomerProfile(profileForm);
+
       const updatedCustomer =
         response?.customer ||
         response?.data?.customer ||
@@ -1097,6 +1590,7 @@ export default function Profile() {
       if (storedUser) {
         try {
           const parsedUser = JSON.parse(storedUser);
+
           localStorage.setItem(
             "fernwood_user",
             JSON.stringify({
@@ -1115,6 +1609,7 @@ export default function Profile() {
       showSuccess("Your personal information has been updated.");
     } catch (err) {
       console.error("Update profile error:", err);
+
       showError(
         err?.response?.data?.message ||
           err?.message ||
@@ -1124,6 +1619,10 @@ export default function Profile() {
       setSavingProfile(false);
     }
   };
+
+  // ============================================================
+  // ADDRESS HANDLERS
+  // ============================================================
 
   const openAddAddress = () => {
     setEditingAddressId(null);
@@ -1139,6 +1638,7 @@ export default function Profile() {
 
   const closeAddressModal = () => {
     if (savingAddress) return;
+
     setAddressModalOpen(false);
     setEditingAddressId(null);
     setAddressForm({ ...emptyAddress });
@@ -1146,6 +1646,7 @@ export default function Profile() {
 
   const handleAddressSubmit = async (event) => {
     event.preventDefault();
+
     setSavingAddress(true);
     setError("");
     setSuccess("");
@@ -1165,6 +1666,7 @@ export default function Profile() {
       }
 
       const response = await getCustomerAddresses();
+
       const addressList =
         response?.addresses ||
         response?.data?.addresses ||
@@ -1189,6 +1691,7 @@ export default function Profile() {
       );
     } catch (err) {
       console.error("Save address error:", err);
+
       showError(
         err?.response?.data?.message ||
           err?.message ||
@@ -1208,12 +1711,15 @@ export default function Profile() {
 
     try {
       await deleteCustomerAddress(id);
+
       setAddresses((previous) =>
         previous.filter((address) => address.id !== id)
       );
+
       showSuccess("The address has been removed.");
     } catch (err) {
       console.error("Delete address error:", err);
+
       showError(
         err?.response?.data?.message ||
           err?.message ||
@@ -1227,6 +1733,7 @@ export default function Profile() {
       await setDefaultCustomerAddress(id);
 
       const response = await getCustomerAddresses();
+
       const addressList =
         response?.addresses ||
         response?.data?.addresses ||
@@ -1243,6 +1750,7 @@ export default function Profile() {
       showSuccess("Your default delivery address has been changed.");
     } catch (err) {
       console.error("Set default address error:", err);
+
       showError(
         err?.response?.data?.message ||
           err?.message ||
@@ -1250,6 +1758,10 @@ export default function Profile() {
       );
     }
   };
+
+  // ============================================================
+  // ORDER HANDLERS
+  // ============================================================
 
   const openOrderDetails = async (order) => {
     const orderId = getOrderDatabaseId(order);
@@ -1291,6 +1803,7 @@ export default function Profile() {
 
   const closeOrderDetails = () => {
     if (cancellingOrder) return;
+
     setSelectedOrder(null);
   };
 
@@ -1346,6 +1859,175 @@ export default function Profile() {
     }
   };
 
+  // ============================================================
+  // PRODUCT REVIEW HANDLERS
+  // ============================================================
+
+  const openRateOrder = async (order) => {
+    const orderId = getOrderDatabaseId(order);
+
+    if (!orderId) {
+      showError("We couldn't identify this order.");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setReviewError("");
+
+    setRateOrder(order);
+    setRateProducts([]);
+    setSelectedReviewProductId("");
+    setReviewRating(5);
+    setReviewComment("");
+    setRateModalOpen(true);
+    setLoadingEligibleProducts(true);
+
+    try {
+      const response = await getEligibleProducts();
+
+      const eligibleProducts =
+        response?.products ||
+        response?.data?.products ||
+        [];
+
+      const matchingProducts = eligibleProducts.filter(
+        (product) =>
+          String(product.order_id ?? product.orderId) === String(orderId)
+      );
+
+      setRateProducts(matchingProducts);
+
+      if (matchingProducts.length > 0) {
+        const firstProduct = matchingProducts[0];
+
+        setSelectedReviewProductId(
+          String(getEligibleProductId(firstProduct))
+        );
+
+        setReviewRating(Number(firstProduct.rating) || 5);
+        setReviewComment(firstProduct.comment || "");
+      }
+    } catch (err) {
+      console.error("Load eligible review products error:", err);
+
+      setRateProducts([]);
+
+      setReviewError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't load products available for review."
+      );
+    } finally {
+      setLoadingEligibleProducts(false);
+    }
+  };
+
+  const handleSelectReviewProduct = (productId) => {
+    setSelectedReviewProductId(String(productId));
+    setReviewError("");
+
+    const product = rateProducts.find(
+      (item) =>
+        String(getEligibleProductId(item)) === String(productId)
+    );
+
+    setReviewRating(Number(product?.rating) || 5);
+    setReviewComment(product?.comment || "");
+  };
+
+  const closeRateModal = () => {
+    if (savingReview) return;
+
+    setRateModalOpen(false);
+    setRateOrder(null);
+    setRateProducts([]);
+    setSelectedReviewProductId("");
+    setReviewRating(5);
+    setReviewComment("");
+    setReviewError("");
+  };
+
+  const handleReviewSubmit = async (event) => {
+    event.preventDefault();
+    setReviewError("");
+
+    const selectedProduct = rateProducts.find(
+      (product) =>
+        String(getEligibleProductId(product)) ===
+        String(selectedReviewProductId)
+    );
+
+    if (!selectedProduct) {
+      setReviewError("Please select a product to review.");
+      return;
+    }
+
+    if (!reviewComment.trim()) {
+      setReviewError("Please enter a comment for your review.");
+      return;
+    }
+
+    if (
+      !Number.isInteger(Number(reviewRating)) ||
+      reviewRating < 1 ||
+      reviewRating > 5
+    ) {
+      setReviewError("Please select a rating between 1 and 5 stars.");
+      return;
+    }
+
+    const productId = getEligibleProductId(selectedProduct);
+
+    if (!productId) {
+      setReviewError("We couldn't identify this product.");
+      return;
+    }
+
+    setSavingReview(true);
+
+    try {
+      const reviewData = {
+        rating: Number(reviewRating),
+        comment: reviewComment.trim(),
+      };
+
+      if (selectedProduct.review_id) {
+        await updateReview(selectedProduct.review_id, reviewData);
+      } else {
+        await createReview(productId, reviewData);
+      }
+
+      setRateModalOpen(false);
+      setRateOrder(null);
+      setRateProducts([]);
+      setSelectedReviewProductId("");
+      setReviewRating(5);
+      setReviewComment("");
+      setReviewError("");
+
+      showSuccess(
+        selectedProduct.review_id
+          ? "Your product review has been updated successfully."
+          : "Thank you! Your product review has been submitted."
+      );
+    } catch (err) {
+      console.error("Submit product review error:", err);
+
+      setReviewError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't submit your review. Please try again."
+      );
+    } finally {
+      setSavingReview(false);
+    }
+  };
+
+  // ============================================================
+  // LOGOUT AND NAVIGATION
+  // ============================================================
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -1368,6 +2050,10 @@ export default function Profile() {
     }
   };
 
+  // ============================================================
+  // OVERVIEW
+  // ============================================================
+
   const renderOverview = () => (
     <div className="space-y-9">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1377,18 +2063,21 @@ export default function Profile() {
           value={orders.length}
           note="Your shopping history"
         />
+
         <StatCard
           icon={Clock3}
           label="In progress"
           value={pendingOrders}
           note="Orders still on their way"
         />
+
         <StatCard
           icon={Wallet}
           label="Total spent"
           value={formatPrice(totalSpent)}
           note="Across your orders"
         />
+
         <StatCard
           icon={MapPin}
           label="Saved addresses"
@@ -1404,10 +2093,12 @@ export default function Profile() {
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#A17C50]">
                 Latest activity
               </p>
+
               <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
                 Recent orders
               </h3>
             </div>
+
             <button
               type="button"
               onClick={() => changeTab("orders")}
@@ -1431,10 +2122,12 @@ export default function Profile() {
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F3ECE2] text-[#8B5E3C]">
                         <Package size={19} />
                       </div>
+
                       <div>
                         <p className="text-sm font-semibold text-[#30271F]">
                           Order #{getOrderId(order)}
                         </p>
+
                         <p className="mt-1 text-xs text-[#9A8D80]">
                           {formatDate(getOrderDate(order))}
                         </p>
@@ -1445,10 +2138,13 @@ export default function Profile() {
                       <p className="text-sm font-semibold text-[#30271F]">
                         {formatPrice(getOrderTotal(order))}
                       </p>
+
                       <span
                         className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold ${status.className}`}
                       >
-                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${status.dot}`}
+                        />
                         {status.label}
                       </span>
                     </div>
@@ -1461,13 +2157,16 @@ export default function Profile() {
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#F4EEE6] text-[#8B5E3C]">
                 <ShoppingBag size={23} />
               </div>
+
               <h4 className="font-serif text-xl text-[#211B16]">
                 Your story starts here.
               </h4>
+
               <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#94877B]">
                 You haven't placed an order yet. Explore the collection and
                 discover pieces made for your home.
               </p>
+
               <Link
                 to="/products"
                 className="mt-5 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.15em] text-[#8B5E3C] hover:text-[#211B16]"
@@ -1487,12 +2186,15 @@ export default function Profile() {
             <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-full border border-[#C49A6C]/40 text-[#D7B58E]">
               <ShieldCheck size={20} />
             </div>
+
             <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C49A6C]">
               The Fernwood experience
             </p>
+
             <h3 className="mt-3 max-w-xs font-serif text-3xl leading-tight sm:text-[2.1rem]">
               Thoughtful details. A home that feels like yours.
             </h3>
+
             <p className="mt-3 max-w-sm text-sm leading-6 text-white/55">
               Keep your account information current for a smoother shopping
               and delivery experience.
@@ -1516,10 +2218,12 @@ export default function Profile() {
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
                 Your information
               </p>
+
               <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
                 Personal details
               </h3>
             </div>
+
             <button
               type="button"
               onClick={() => changeTab("personal")}
@@ -1533,32 +2237,40 @@ export default function Profile() {
           <div className="mt-6 space-y-4">
             <div className="flex items-center gap-3">
               <User size={16} className="text-[#A17C50]" />
+
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B]">
                   Full name
                 </p>
+
                 <p className="mt-1 text-sm font-medium text-[#30271F]">
                   {fullName}
                 </p>
               </div>
             </div>
+
             <div className="flex items-center gap-3">
               <Mail size={16} className="text-[#A17C50]" />
+
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B]">
                   Email address
                 </p>
+
                 <p className="mt-1 text-sm font-medium text-[#30271F]">
                   {profileForm.email || "Not provided"}
                 </p>
               </div>
             </div>
+
             <div className="flex items-center gap-3">
               <Phone size={16} className="text-[#A17C50]" />
+
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B]">
                   Phone number
                 </p>
+
                 <p className="mt-1 text-sm font-medium text-[#30271F]">
                   {profileForm.phone || "Not provided"}
                 </p>
@@ -1573,10 +2285,12 @@ export default function Profile() {
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
                 Ready when you are
               </p>
+
               <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
                 Default address
               </h3>
             </div>
+
             <button
               type="button"
               onClick={() => changeTab("addresses")}
@@ -1591,13 +2305,16 @@ export default function Profile() {
             <div className="mt-6 rounded-xl bg-[#F8F4EE] p-5">
               <div className="flex items-center gap-2 text-[#8B5E3C]">
                 <MapPin size={16} />
+
                 <span className="text-[10px] font-bold uppercase tracking-[0.16em]">
                   {defaultAddress.label || "Saved address"}
                 </span>
               </div>
+
               <p className="mt-3 text-sm font-semibold text-[#30271F]">
                 {defaultAddress.fullName}
               </p>
+
               <p className="mt-1 text-sm leading-6 text-[#84786C]">
                 {[
                   defaultAddress.line1,
@@ -1610,6 +2327,7 @@ export default function Profile() {
                   .filter(Boolean)
                   .join(", ")}
               </p>
+
               {defaultAddress.phone && (
                 <p className="mt-3 text-xs text-[#94877B]">
                   {defaultAddress.phone}
@@ -1619,9 +2337,11 @@ export default function Profile() {
           ) : (
             <div className="mt-6 rounded-xl bg-[#F8F4EE] px-5 py-7 text-center">
               <MapPin className="mx-auto text-[#A17C50]" size={23} />
+
               <p className="mt-3 text-sm font-medium text-[#30271F]">
                 No saved address yet
               </p>
+
               <button
                 type="button"
                 onClick={openAddAddress}
@@ -1635,6 +2355,10 @@ export default function Profile() {
       </section>
     </div>
   );
+
+  // ============================================================
+  // PERSONAL INFORMATION
+  // ============================================================
 
   const renderPersonal = () => (
     <div>
@@ -1653,11 +2377,14 @@ export default function Profile() {
             <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#D7B58E]/40 bg-[#A17C50]/20 font-serif text-3xl text-[#E8D4BD] shadow-inner">
               {initials}
             </div>
+
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C49A6C]">
                 Your account profile
               </p>
+
               <h3 className="mt-1 font-serif text-3xl">{fullName}</h3>
+
               <p className="mt-1 text-sm text-white/55">
                 {profileForm.email || "Your Fernwood account"}
               </p>
@@ -1670,6 +2397,7 @@ export default function Profile() {
             <h3 className="font-serif text-2xl text-[#211B16]">
               Your details
             </h3>
+
             <p className="mt-1 text-sm text-[#94877B]">
               Make sure your contact information is correct.
             </p>
@@ -1683,6 +2411,7 @@ export default function Profile() {
                 handleProfileChange("first_name", e.target.value)
               }
             />
+
             <Field
               label="Last name"
               value={profileForm.last_name}
@@ -1690,12 +2419,14 @@ export default function Profile() {
                 handleProfileChange("last_name", e.target.value)
               }
             />
+
             <Field
               label="Email address"
               type="email"
               value={profileForm.email}
               onChange={(e) => handleProfileChange("email", e.target.value)}
             />
+
             <Field
               label="Phone number"
               type="tel"
@@ -1709,6 +2440,7 @@ export default function Profile() {
               Your information is used to help manage your account and keep
               your orders and deliveries up to date.
             </p>
+
             <button
               type="submit"
               disabled={savingProfile}
@@ -1719,6 +2451,7 @@ export default function Profile() {
               ) : (
                 <Save size={15} />
               )}
+
               Save changes
             </button>
           </div>
@@ -1729,10 +2462,12 @@ export default function Profile() {
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#8B5E3C]">
           <ShieldCheck size={19} />
         </div>
+
         <div>
           <h4 className="text-sm font-semibold text-[#30271F]">
             Your account security
           </h4>
+
           <p className="mt-1 text-xs leading-5 text-[#8F8377]">
             Keep your email address and phone number current so your account
             information remains accurate.
@@ -1741,6 +2476,10 @@ export default function Profile() {
       </div>
     </div>
   );
+
+  // ============================================================
+  // ADDRESSES
+  // ============================================================
 
   const renderAddresses = () => (
     <div>
@@ -1763,11 +2502,13 @@ export default function Profile() {
         <>
           <div className="mb-6 flex items-center gap-3 rounded-xl border border-[#E9E2D8] bg-[#F8F4EE] px-4 py-3.5">
             <CheckCircle2 size={17} className="shrink-0 text-[#A17C50]" />
+
             <p className="text-xs leading-5 text-[#776B5F]">
               Your saved addresses make it easier to manage your delivery
               details at checkout.
             </p>
           </div>
+
           <div className="grid gap-5 lg:grid-cols-2">
             {addresses.map((address) => (
               <AddressCard
@@ -1798,6 +2539,10 @@ export default function Profile() {
       )}
     </div>
   );
+
+  // ============================================================
+  // ORDERS
+  // ============================================================
 
   const renderOrders = () => {
     const sortedOrders = [...orders].sort(
@@ -1845,6 +2590,7 @@ export default function Profile() {
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
                     Your purchases
                   </p>
+
                   <h3 className="mt-1 font-serif text-xl text-[#211B16]">
                     Order history
                   </h3>
@@ -1919,19 +2665,31 @@ export default function Profile() {
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${status.dot}`}
                           />
+
                           {status.label}
                         </span>
                       </div>
 
-                      <div>
+                      <div className="flex flex-col gap-2 sm:flex-row lg:flex-col xl:flex-row">
                         <button
                           type="button"
                           onClick={() => openOrderDetails(order)}
-                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#DCCBB8] bg-[#F8F4EE] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#805638] transition hover:border-[#8B5E3C] hover:bg-[#211B16] hover:text-white lg:w-auto"
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#DCCBB8] bg-[#F8F4EE] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#805638] transition hover:border-[#8B5E3C] hover:bg-[#211B16] hover:text-white"
                         >
                           <Eye size={14} />
                           View details
                         </button>
+
+                        {canRateOrder(order) && (
+                          <button
+                            type="button"
+                            onClick={() => openRateOrder(order)}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#8B5E3C] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-white transition hover:bg-[#211B16]"
+                          >
+                            <Star size={14} />
+                            Rate me
+                          </button>
+                        )}
                       </div>
                     </article>
                   );
@@ -1958,18 +2716,28 @@ export default function Profile() {
     );
   };
 
+  // ============================================================
+  // LOADING SCREEN
+  // ============================================================
+
   if (loading) {
     return (
       <>
         <CustomerNavbar />
+
         <main className="flex min-h-[75vh] items-center justify-center bg-[#F8F5EF] px-5">
           <div className="text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full border border-[#DCCAB5] bg-white">
-              <LoaderCircle size={27} className="animate-spin text-[#8B5E3C]" />
+              <LoaderCircle
+                size={27}
+                className="animate-spin text-[#8B5E3C]"
+              />
             </div>
+
             <p className="mt-5 font-serif text-2xl text-[#211B16]">
               Preparing your account.
             </p>
+
             <p className="mt-2 text-xs tracking-wide text-[#9A8D80]">
               Loading your Fernwood account...
             </p>
@@ -1978,6 +2746,10 @@ export default function Profile() {
       </>
     );
   }
+
+  // ============================================================
+  // MAIN PAGE
+  // ============================================================
 
   return (
     <>
@@ -1999,8 +2771,10 @@ export default function Profile() {
                 ) : (
                   <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
                 )}
+
                 <span>{error || success}</span>
               </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -2022,6 +2796,7 @@ export default function Profile() {
                   <p className="text-[9px] font-bold uppercase tracking-[0.25em] text-[#A17C50]">
                     Account menu
                   </p>
+
                   <h2 className="mt-2 font-serif text-2xl text-[#211B16]">
                     My account
                   </h2>
@@ -2053,10 +2828,12 @@ export default function Profile() {
                                 : "text-[#A17C50]"
                             }
                           />
+
                           <span className="text-xs font-semibold">
                             {tab.label}
                           </span>
                         </span>
+
                         <ChevronRight
                           size={15}
                           className={`transition ${
@@ -2079,7 +2856,9 @@ export default function Profile() {
                     className="group flex w-full items-center gap-3 rounded-xl px-4 py-3.5 text-left text-[#9B6B5E] transition hover:bg-red-50 hover:text-red-700"
                   >
                     <LogOut size={17} />
+
                     <span className="text-xs font-semibold">Sign out</span>
+
                     <ArrowUpRight
                       size={14}
                       className="ml-auto opacity-0 transition group-hover:opacity-100"
@@ -2091,12 +2870,15 @@ export default function Profile() {
               <div className="relative mt-5 overflow-hidden rounded-2xl bg-[#EDE3D6] p-6 lg:min-h-0 lg:flex-1">
                 <div className="absolute -bottom-10 -right-8 h-32 w-32 rounded-full border border-[#A17C50]/20" />
                 <div className="absolute -bottom-5 -right-3 h-20 w-20 rounded-full border border-[#A17C50]/20" />
+
                 <p className="relative text-[9px] font-bold uppercase tracking-[0.22em] text-[#96704B]">
                   Made for living
                 </p>
+
                 <h3 className="relative mt-3 font-serif text-2xl leading-tight text-[#30271F]">
                   Make room for the things you love.
                 </h3>
+
                 <Link
                   to="/products"
                   className="relative mt-5 inline-flex items-center gap-2 text-[9px] font-bold uppercase tracking-[0.15em] text-[#805638] transition hover:gap-3"
@@ -2135,6 +2917,24 @@ export default function Profile() {
         cancelling={cancellingOrder}
         onClose={closeOrderDetails}
         onCancel={handleCancelOrder}
+      />
+
+      <RateProductModal
+        open={rateModalOpen}
+        order={rateOrder}
+        products={rateProducts}
+        selectedProductId={selectedReviewProductId}
+        onSelectProduct={handleSelectReviewProduct}
+        rating={reviewRating}
+        setRating={setReviewRating}
+        comment={reviewComment}
+        setComment={setReviewComment}
+        loading={loadingEligibleProducts}
+        saving={savingReview}
+        error={reviewError}
+        onClearError={() => setReviewError("")}
+        onClose={closeRateModal}
+        onSubmit={handleReviewSubmit}
       />
     </>
   );

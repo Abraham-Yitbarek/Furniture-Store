@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 
 import CustomerNavbar from "../components/layout/CustomerNavbar.jsx";
-import Footer from "../components/layout/Footer.jsx";
 
 import {
   getCart,
@@ -928,7 +927,6 @@ function Cart() {
         )}
       </main>
 
-      <Footer />
     </div>
   );
 }

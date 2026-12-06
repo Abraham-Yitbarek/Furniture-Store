@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 
 import CustomerNavbar from "../components/layout/CustomerNavbar.jsx";
-import Footer from "../components/layout/Footer.jsx";
 
 import {
   getWishlists,
@@ -938,7 +937,6 @@ const Wishlist = () => {
         ) : null}
       </main>
 
-      <Footer />
     </div>
   );
 };

@@ -293,7 +293,6 @@ const Checkout = () => {
           </div>
         </main>
 
-        <Footer />
       </div>
     );
   }
@@ -854,7 +853,6 @@ const Checkout = () => {
         )}
       </main>
 
-      <Footer />
     </div>
   );
 };

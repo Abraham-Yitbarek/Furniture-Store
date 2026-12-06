@@ -11,7 +11,6 @@ import Cart from "./pages/Cart.jsx";
 import Wishlist from "./pages/Wishlist.jsx";
 import Profile from "./pages/Profile.jsx";
 import Checkout from "./pages/Checkout.jsx";
-import Orders from "./pages/Orders.jsx";
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -28,6 +27,7 @@ function GuestRoute({ children }) {
 function AppRoutes() {
   return (
     <Routes>
+      {/* Guest Landing Page */}
       <Route
         path="/"
         element={
@@ -37,6 +37,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Customer Home */}
       <Route
         path="/home"
         element={
@@ -46,6 +47,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Products */}
       <Route
         path="/products"
         element={
@@ -55,6 +57,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Cart */}
       <Route
         path="/cart"
         element={
@@ -64,6 +67,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Checkout */}
       <Route
         path="/checkout"
         element={
@@ -73,15 +77,7 @@ function AppRoutes() {
         }
       />
 
-      <Route
-        path="/orders"
-        element={
-          <ProtectedRoute>
-            <Orders />
-          </ProtectedRoute>
-        }
-      />
-
+      {/* Wishlist */}
       <Route
         path="/wishlist"
         element={
@@ -91,6 +87,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Profile */}
       <Route
         path="/profile"
         element={
@@ -100,6 +97,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Login */}
       <Route
         path="/login"
         element={
@@ -109,6 +107,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Register */}
       <Route
         path="/register"
         element={
@@ -118,6 +117,7 @@ function AppRoutes() {
         }
       />
 
+      {/* Not Found */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

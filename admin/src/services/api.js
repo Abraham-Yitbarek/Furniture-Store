@@ -16,9 +16,7 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem(
-      "fernwood_admin_token"
-    );
+    const token = localStorage.getItem("fernwood_admin_token");
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -48,21 +46,14 @@ export const getAdminCustomers = async () => {
 };
 
 export const getAdminCustomerById = async (id) => {
-  const response = await api.get(
-    `/admin/customers/${id}`
-  );
-
+  const response = await api.get(`/admin/customers/${id}`);
   return response.data;
 };
 
 export const getAdminCustomerOrders = async (id) => {
-  const response = await api.get(
-    `/admin/customers/${id}/orders`
-  );
-
+  const response = await api.get(`/admin/customers/${id}/orders`);
   return response.data;
 };
-
 
 // ============================================================
 // ADMIN INVENTORY API
@@ -97,19 +88,25 @@ export const removeInventoryStock = async (id, quantity) => {
   return response.data;
 };
 
+// ============================================================
+// ADMIN REVIEWS API
+// ============================================================
 
+// Get all customer reviews
 export const getAdminReviews = async () => {
-  const response = await api.get("/reviews");
+  const response = await api.get("/reviews/admin");
   return response.data;
 };
 
+// Get a single customer review
 export const getAdminReviewById = async (id) => {
-  const response = await api.get(`/reviews/${id}`);
+  const response = await api.get(`/reviews/admin/${id}`);
   return response.data;
 };
 
+// Delete a customer review
 export const deleteAdminReview = async (id) => {
-  const response = await api.delete(`/reviews/${id}`);
+  const response = await api.delete(`/reviews/admin/${id}`);
   return response.data;
 };
 
