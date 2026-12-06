@@ -10,6 +10,7 @@ import Products from "./pages/Products.jsx";
 import Cart from "./pages/Cart.jsx";
 import Wishlist from "./pages/Wishlist.jsx";
 import Profile from "./pages/Profile.jsx";
+import Checkout from "./pages/Checkout.jsx";
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -58,6 +59,15 @@ function AppRoutes() {
         element={
           <ProtectedRoute>
             <Cart />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/checkout"
+        element={
+          <ProtectedRoute>
+            <Checkout />
           </ProtectedRoute>
         }
       />

@@ -47,6 +47,20 @@ export const getCustomerOrders = async () => {
   }
 };
 
+// Create a customer order
+export const createOrder = async (orderData) => {
+  try {
+    const { data } = await orderApi.post("/", orderData);
+    return data;
+  } catch (error) {
+    console.error(
+      "Create order failed:",
+      error.response?.data || error.message
+    );
+    throw error;
+  }
+};
+
 // Get a specific order
 export const getOrderById = async (orderId) => {
   const { data } = await orderApi.get(`/${orderId}`);
