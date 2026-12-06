@@ -8,12 +8,28 @@ import {
   ArrowUpDown,
   X,
   ArrowRight,
+  Heart,
 } from "lucide-react";
+
 import CustomerNavbar from "../components/layout/CustomerNavbar.jsx";
 import Footer from "../components/layout/Footer.jsx";
 import ProductDetails from "../components/products/ProductDetails.jsx";
-import { getProducts } from "../services/productApi.js";
+
+import {
+  getProducts,
+  getProductVariants,
+} from "../services/productApi.js";
+
 import { getCategories } from "../services/categoryApi.js";
+
+import {
+  getDefaultWishlist,
+  getWishlists,
+  getWishlistById,
+  createWishlist,
+  addToWishlist,
+  removeFromWishlist,
+} from "../services/wishlistApi.js";
 
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -21,9 +37,17 @@ const API_URL =
 const SERVER_URL = API_URL.replace(/\/api\/?$/, "");
 
 function imageUrl(image) {
-  if (!image) return null;
-  if (image.startsWith("http")) return image;
-  return `${SERVER_URL}${image.startsWith("/") ? "" : "/"}${image}`;
+  if (!image || typeof image !== "string") return null;
+
+  const cleanImage = image.trim();
+
+  if (!cleanImage) return null;
+
+  if (/^https?:\/\//i.test(cleanImage)) return cleanImage;
+
+  return `${SERVER_URL}${
+    cleanImage.startsWith("/") ? "" : "/"
+  }${cleanImage}`;
 }
 
 function formatPrice(price) {
@@ -49,9 +73,7 @@ const categoryMatchesValue = (category, value) => {
     getCategoryId(category),
     category?.slug,
     category?.name,
-  ].some(
-    (item) => normalizeCategory(item) === normalizedValue
-  );
+  ].some((item) => normalizeCategory(item) === normalizedValue);
 };
 
 const productMatchesCategory = (product, category) => {
@@ -85,6 +107,257 @@ const productMatchesCategory = (product, category) => {
   );
 };
 
+// ==========================================
+// AUTHENTICATION
+// ==========================================
+
+const getStoredToken = () => {
+  try {
+    const user = JSON.parse(
+      localStorage.getItem("fernwood_user") || "null"
+    );
+
+    return user?.token || null;
+  } catch {
+    return null;
+  }
+};
+
+// ==========================================
+// WISHLIST RESPONSE HELPERS
+// ==========================================
+
+// Backend returns raw wishlist objects.
+const getWishlistObject = (response) =>
+  response?.wishlist ||
+  response?.data?.wishlist ||
+  response?.data ||
+  response ||
+  null;
+
+// Backend GET /wishlist returns a raw array.
+const getWishlistArray = (response) => {
+  if (Array.isArray(response)) return response;
+
+  if (Array.isArray(response?.wishlists)) {
+    return response.wishlists;
+  }
+
+  if (Array.isArray(response?.data)) {
+    return response.data;
+  }
+
+  if (Array.isArray(response?.data?.wishlists)) {
+    return response.data.wishlists;
+  }
+
+  return [];
+};
+
+// Backend GET /wishlist/:id returns wishlist with items.
+const getWishlistItems = (response) => {
+  const wishlist = getWishlistObject(response);
+
+  if (Array.isArray(wishlist?.items)) {
+    return wishlist.items;
+  }
+
+  if (Array.isArray(response?.items)) {
+    return response.items;
+  }
+
+  return [];
+};
+
+const getWishlistId = (wishlist) =>
+  wishlist?.id ||
+  wishlist?._id ||
+  wishlist?.wishlist_id ||
+  null;
+
+const getWishlistItemId = (item) =>
+  item?.id ||
+  item?.wishlist_item_id ||
+  item?.item_id ||
+  item?._id ||
+  null;
+
+const getWishlistProductId = (item) =>
+  String(
+    item?.product_id ||
+      item?.productId ||
+      item?.product?.id ||
+      item?.product?.product_id ||
+      item?.product_variant?.product_id ||
+      item?.variant?.product_id ||
+      ""
+  );
+
+const getWishlistVariantId = (item) =>
+  item?.product_variant_id ||
+  item?.productVariantId ||
+  item?.product_variant?.id ||
+  item?.variant?.id ||
+  null;
+
+const isDefaultWishlist = (wishlist) =>
+  wishlist?.is_default === true ||
+  wishlist?.is_default === "true" ||
+  wishlist?.is_default === 1 ||
+  wishlist?.isDefault === true;
+
+// ==========================================
+// PRODUCT VARIANT HELPERS
+// ==========================================
+
+const getProductVariantId = (product) => {
+  const variant =
+    product?.variants?.[0] ||
+    product?.product_variants?.[0] ||
+    product?.productVariants?.[0] ||
+    product?.default_variant ||
+    product?.defaultVariant ||
+    null;
+
+  return (
+    product?.product_variant_id ||
+    product?.productVariantId ||
+    product?.variant_id ||
+    product?.variantId ||
+    variant?.id ||
+    variant?._id ||
+    null
+  );
+};
+
+const getVariantId = (variant) =>
+  variant?.id ||
+  variant?.product_variant_id ||
+  variant?.variant_id ||
+  variant?._id ||
+  null;
+
+const isActiveVariant = (variant) =>
+  variant?.is_active === true ||
+  variant?.is_active === "true" ||
+  variant?.is_active === 1;
+
+// ==========================================
+// WISHLIST SERVICE HELPERS
+// ==========================================
+
+// Always find the existing default wishlist first.
+// Create one only when the user has none.
+const getOrCreateDefaultWishlist = async () => {
+  let wishlist = null;
+
+  try {
+    const response = await getDefaultWishlist();
+    wishlist = getWishlistObject(response);
+  } catch {
+    // Default wishlist may not exist.
+  }
+
+  if (getWishlistId(wishlist)) {
+    return wishlist;
+  }
+
+  const response = await getWishlists();
+  const wishlists = getWishlistArray(response);
+
+  wishlist =
+    wishlists.find(isDefaultWishlist) ||
+    wishlists[0] ||
+    null;
+
+  if (getWishlistId(wishlist)) {
+    return wishlist;
+  }
+
+  const created = await createWishlist({
+    name: "My Wishlist",
+    isDefault: true,
+  });
+
+  wishlist = getWishlistObject(created);
+
+  if (!getWishlistId(wishlist)) {
+    throw new Error("Unable to create your wishlist.");
+  }
+
+  return wishlist;
+};
+
+// Retrieve the active variant for a product.
+const getActiveProductVariantId = async (product) => {
+  let productVariantId = getProductVariantId(product);
+
+  if (productVariantId) {
+    return productVariantId;
+  }
+
+  const productId = product?.id || product?._id;
+
+  if (!productId) {
+    throw new Error("Invalid product ID.");
+  }
+
+  const variantsResponse = await getProductVariants(productId);
+
+  const variants = Array.isArray(variantsResponse)
+    ? variantsResponse
+    : variantsResponse?.variants || [];
+
+  const activeVariant = variants.find(
+    (variant) => isActiveVariant(variant) && getVariantId(variant)
+  );
+
+  productVariantId = getVariantId(activeVariant);
+
+  if (!productVariantId) {
+    throw new Error(
+      "No active variant is available for this product."
+    );
+  }
+
+  return productVariantId;
+};
+
+// Load actual saved items from the database.
+const fetchWishlistItems = async (wishlistId) => {
+  const response = await getWishlistById(wishlistId);
+
+  const wishlist = getWishlistObject(response);
+
+  return {
+    wishlist,
+    items: getWishlistItems(response),
+  };
+};
+
+// Convert database items into the saved-items state.
+const buildSavedItems = (items) => {
+  const saved = {};
+
+  items.forEach((item) => {
+    const productId = getWishlistProductId(item);
+    const itemId = getWishlistItemId(item);
+
+    if (productId && itemId) {
+      saved[productId] = {
+        itemId,
+        productVariantId: getWishlistVariantId(item),
+      };
+    }
+  });
+
+  return saved;
+};
+
+// ==========================================
+// PRODUCTS PAGE
+// ==========================================
+
 function Products() {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -93,6 +366,11 @@ function Products() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedProduct, setSelectedProduct] = useState(null);
+
+  const [savedItems, setSavedItems] = useState({});
+  const [wishlistId, setWishlistId] = useState(null);
+  const [wishlistLoading, setWishlistLoading] = useState({});
+  const [notice, setNotice] = useState("");
 
   const [search, setSearch] = useState(
     searchParams.get("search") || ""
@@ -103,6 +381,20 @@ function Products() {
   );
 
   const [sort, setSort] = useState("newest");
+
+  const showNotice = (message) => {
+    setNotice(message);
+
+    window.clearTimeout(showNotice.timeout);
+
+    showNotice.timeout = window.setTimeout(() => {
+      setNotice("");
+    }, 3500);
+  };
+
+  // ==========================================
+  // LOAD PRODUCTS AND CATEGORIES
+  // ==========================================
 
   const fetchData = async () => {
     try {
@@ -128,6 +420,7 @@ function Products() {
     } catch (err) {
       setError(
         err.response?.data?.message ||
+          err.message ||
           "Unable to load products. Please try again."
       );
     } finally {
@@ -135,9 +428,46 @@ function Products() {
     }
   };
 
+  // ==========================================
+  // LOAD EXISTING WISHLIST
+  // ==========================================
+
+  const loadWishlist = async () => {
+    if (!getStoredToken()) {
+      setSavedItems({});
+      setWishlistId(null);
+      return;
+    }
+
+    try {
+      const wishlist = await getOrCreateDefaultWishlist();
+      const id = getWishlistId(wishlist);
+
+      if (!id) {
+        throw new Error("Unable to identify your wishlist.");
+      }
+
+      setWishlistId(id);
+
+      const { items } = await fetchWishlistItems(id);
+
+      setSavedItems(buildSavedItems(items));
+    } catch (err) {
+      console.error("Unable to load wishlist:", err);
+    }
+  };
+
   useEffect(() => {
     fetchData();
+
+    if (getStoredToken()) {
+      loadWishlist();
+    }
   }, []);
+
+  // ==========================================
+  // URL FILTERS
+  // ==========================================
 
   useEffect(() => {
     setSearch(searchParams.get("search") || "");
@@ -174,6 +504,146 @@ function Products() {
 
     setSearchParams(params, { replace: true });
   }, [search, selectedCategory, setSearchParams]);
+
+  // ==========================================
+  // ADD OR REMOVE WISHLIST ITEM
+  // ==========================================
+
+  const handleWishlistToggle = async (event, product) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (!getStoredToken()) {
+      showNotice("Please log in to save products to your wishlist.");
+      return;
+    }
+
+    const productId = String(product.id || product._id || "");
+
+    if (!productId || wishlistLoading[productId]) {
+      return;
+    }
+
+    setWishlistLoading((previous) => ({
+      ...previous,
+      [productId]: true,
+    }));
+
+    try {
+      // --------------------------------------
+      // REMOVE EXISTING ITEM
+      // --------------------------------------
+
+      if (savedItems[productId]) {
+        const itemId = savedItems[productId].itemId;
+
+        if (!itemId) {
+          throw new Error(
+            "Unable to identify this wishlist item. Please refresh the page."
+          );
+        }
+
+        await removeFromWishlist(itemId);
+
+        // Confirm removal using the database.
+        const activeWishlistId =
+          wishlistId ||
+          getWishlistId(await getOrCreateDefaultWishlist());
+
+        const { items } = await fetchWishlistItems(activeWishlistId);
+
+        setSavedItems(buildSavedItems(items));
+
+        showNotice("Removed from your wishlist.");
+        return;
+      }
+
+      // --------------------------------------
+      // FIND DEFAULT WISHLIST
+      // --------------------------------------
+
+      let activeWishlistId = wishlistId;
+
+      if (!activeWishlistId) {
+        const wishlist = await getOrCreateDefaultWishlist();
+
+        activeWishlistId = getWishlistId(wishlist);
+
+        if (!activeWishlistId) {
+          throw new Error("Unable to identify your wishlist.");
+        }
+
+        setWishlistId(activeWishlistId);
+      }
+
+      // --------------------------------------
+      // GET REAL PRODUCT VARIANT ID
+      // --------------------------------------
+
+      const productVariantId =
+        await getActiveProductVariantId(product);
+
+      // --------------------------------------
+      // ADD PRODUCT VARIANT
+      // --------------------------------------
+
+      const addResponse = await addToWishlist({
+        wishlistId: activeWishlistId,
+        productVariantId,
+      });
+
+      // --------------------------------------
+      // VERIFY DATABASE RESULT
+      // --------------------------------------
+
+      const { items } = await fetchWishlistItems(activeWishlistId);
+
+      const matchingItem = items.find(
+        (item) =>
+          Number(getWishlistVariantId(item)) ===
+          Number(productVariantId)
+      );
+
+      if (!matchingItem || !getWishlistItemId(matchingItem)) {
+        throw new Error(
+          addResponse?.message ||
+            "The product could not be verified in your wishlist. Please try again."
+        );
+      }
+
+      // Only mark as saved after the database confirms it.
+      setSavedItems((previous) => ({
+        ...previous,
+        [productId]: {
+          itemId: getWishlistItemId(matchingItem),
+          productVariantId: getWishlistVariantId(matchingItem),
+        },
+      }));
+
+      showNotice(
+        addResponse?.alreadyExists
+          ? "This product is already in your wishlist."
+          : "Added to your wishlist."
+      );
+    } catch (err) {
+      console.error("Wishlist error:", err);
+
+      showNotice(
+        err.response?.data?.message ||
+          err.message ||
+          "Unable to update your wishlist. Please try again."
+      );
+    } finally {
+      setWishlistLoading((previous) => ({
+        ...previous,
+        [productId]: false,
+      }));
+    }
+  };
+
+  // ==========================================
+  // FILTER AND SORT PRODUCTS
+  // ==========================================
 
   const filteredProducts = useMemo(() => {
     let result = [...products];
@@ -244,9 +714,22 @@ function Products() {
       categoryMatchesValue(category, selectedCategory)
   );
 
+  // ==========================================
+  // RENDER
+  // ==========================================
+
   return (
     <>
       <CustomerNavbar />
+
+      {notice && (
+        <div
+          role="status"
+          className="fixed right-5 top-24 z-[100] max-w-sm border border-[#DED2C3] bg-white px-5 py-4 text-sm font-medium text-[#30251D] shadow-xl"
+        >
+          {notice}
+        </div>
+      )}
 
       <main className="min-h-screen bg-[#F8F5EF]">
         <section className="relative overflow-hidden bg-[#171411] px-5 py-24 text-center sm:px-8 lg:py-32">
@@ -307,9 +790,7 @@ function Products() {
                     <input
                       type="text"
                       value={search}
-                      onChange={(event) =>
-                        setSearch(event.target.value)
-                      }
+                      onChange={(event) => setSearch(event.target.value)}
                       placeholder="Search furniture..."
                       className="w-full border border-[#DED2C3] bg-[#F1EBE2] py-3.5 pl-11 pr-11 text-sm text-[#30251D] outline-none transition placeholder:text-[#9B8977] focus:border-[#8B6848] focus:ring-1 focus:ring-[#8B6848]/20"
                     />
@@ -334,9 +815,7 @@ function Products() {
 
                     <select
                       value={sort}
-                      onChange={(event) =>
-                        setSort(event.target.value)
-                      }
+                      onChange={(event) => setSort(event.target.value)}
                       className="w-full appearance-none border border-[#DED2C3] bg-[#F1EBE2] py-3.5 pl-11 pr-4 text-sm text-[#30251D] outline-none transition focus:border-[#8B6848] focus:ring-1 focus:ring-[#8B6848]/20"
                     >
                       <option value="newest">Default order</option>
@@ -403,9 +882,7 @@ function Products() {
                       <button
                         key={categoryId || category.slug || category.name}
                         type="button"
-                        onClick={() =>
-                          setSelectedCategory(categoryId)
-                        }
+                        onClick={() => setSelectedCategory(categoryId)}
                         className={`flex items-center gap-2 border px-4 py-3 text-xs font-semibold transition duration-200 ${
                           isActive
                             ? "border-[#8B6848] bg-[#8B6848] text-white shadow-sm"
@@ -441,9 +918,7 @@ function Products() {
 
                   <p className="mt-1 text-xs text-[#8C7C6C]">
                     Showing {filteredProducts.length}{" "}
-                    {filteredProducts.length === 1
-                      ? "product"
-                      : "products"}
+                    {filteredProducts.length === 1 ? "product" : "products"}
                   </p>
                 </div>
 
@@ -526,21 +1001,26 @@ function Products() {
                 {filteredProducts.map((product) => {
                   const hasDiscount =
                     Number(product.discount_price) > 0 &&
-                    Number(product.discount_price) <
-                      Number(product.price);
+                    Number(product.discount_price) < Number(product.price);
 
                   const productImage = Array.isArray(product.images)
                     ? product.images[0]
                     : product.images;
 
+                  const productId = String(product.id || product._id || "");
+                  const isSaved = Boolean(savedItems[productId]);
+                  const isSaving = Boolean(wishlistLoading[productId]);
+
                   return (
                     <article
-                      key={product.id}
+                      key={productId}
                       role="button"
                       tabIndex={0}
                       aria-label={`View ${product.name} details`}
                       onClick={() => setSelectedProduct(product)}
                       onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget) return;
+
                         if (
                           event.key === "Enter" ||
                           event.key === " "
@@ -569,6 +1049,39 @@ function Products() {
                             Sale
                           </span>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={(event) =>
+                            handleWishlistToggle(event, product)
+                          }
+                          disabled={isSaving}
+                          aria-label={
+                            isSaved
+                              ? `Remove ${product.name} from wishlist`
+                              : `Add ${product.name} to wishlist`
+                          }
+                          title={
+                            isSaved
+                              ? "Remove from wishlist"
+                              : "Add to wishlist"
+                          }
+                          className={`absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-md transition duration-200 hover:scale-110 disabled:cursor-wait disabled:opacity-60 ${
+                            isSaved
+                              ? "text-[#A34F45]"
+                              : "text-[#57483B] hover:text-[#A34F45]"
+                          }`}
+                        >
+                          {isSaving ? (
+                            <RefreshCw size={18} className="animate-spin" />
+                          ) : (
+                            <Heart
+                              size={19}
+                              strokeWidth={1.8}
+                              fill={isSaved ? "currentColor" : "none"}
+                            />
+                          )}
+                        </button>
 
                         <div className="absolute bottom-0 left-0 right-0 translate-y-full bg-[#30251D]/95 px-5 py-4 transition duration-300 group-hover:translate-y-0">
                           <span className="flex items-center justify-between text-xs font-semibold text-white">

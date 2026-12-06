@@ -1,9 +1,7 @@
-// models/Wishlist.js
 
 import pool from "../config/db.js";
 
 const Wishlist = {
-
   // ==========================================
   // CREATE WISHLIST
   // ==========================================
@@ -11,7 +9,7 @@ const Wishlist = {
   async create({
     userId,
     name = "My Wishlist",
-    isDefault = true
+    isDefault = true,
   }) {
     const query = `
       INSERT INTO wishlists (
@@ -23,17 +21,14 @@ const Wishlist = {
       RETURNING *
     `;
 
-    const values = [
+    const { rows } = await pool.query(query, [
       userId,
       name,
-      isDefault
-    ];
+      isDefault,
+    ]);
 
-    const { rows } = await pool.query(query, values);
-
-    return rows[0];
+    return rows[0] || null;
   },
-
 
   // ==========================================
   // FIND WISHLIST BY ID
@@ -44,6 +39,7 @@ const Wishlist = {
       SELECT *
       FROM wishlists
       WHERE id = $1
+      LIMIT 1
     `;
 
     const { rows } = await pool.query(query, [id]);
@@ -51,9 +47,8 @@ const Wishlist = {
     return rows[0] || null;
   },
 
-
   // ==========================================
-  // FIND WISHLISTS BY USER
+  // FIND ALL USER WISHLISTS
   // ==========================================
 
   async findByUserId(userId) {
@@ -69,7 +64,6 @@ const Wishlist = {
     return rows;
   },
 
-
   // ==========================================
   // FIND DEFAULT WISHLIST
   // ==========================================
@@ -80,6 +74,7 @@ const Wishlist = {
       FROM wishlists
       WHERE user_id = $1
         AND is_default = TRUE
+      ORDER BY created_at DESC
       LIMIT 1
     `;
 
@@ -88,9 +83,8 @@ const Wishlist = {
     return rows[0] || null;
   },
 
-
   // ==========================================
-  // ADD ITEM TO WISHLIST
+  // ADD ITEM
   // ==========================================
 
   async addItem(wishlistId, productVariantId) {
@@ -100,50 +94,72 @@ const Wishlist = {
         product_variant_id
       )
       VALUES ($1, $2)
-
-      ON CONFLICT (
-        wishlist_id,
-        product_variant_id
-      )
-
+      ON CONFLICT (wishlist_id, product_variant_id)
       DO NOTHING
-
       RETURNING *
     `;
 
-    const values = [
+    const { rows } = await pool.query(query, [
       wishlistId,
-      productVariantId
-    ];
-
-    const { rows } = await pool.query(query, values);
+      productVariantId,
+    ]);
 
     return rows[0] || null;
   },
 
-
   // ==========================================
-  // FIND WISHLIST ITEM
+  // FIND SINGLE WISHLIST ITEM
   // ==========================================
 
   async findItem(wishlistItemId) {
     const query = `
-      SELECT *
-      FROM wishlist_items
-      WHERE id = $1
+      SELECT
+        wi.*,
+
+        pv.sku,
+        pv.name AS variant_name,
+        pv.color,
+        pv.material,
+        pv.size,
+        pv.price,
+        pv.discount_price,
+
+        -- Variant image: Cart-compatible alias + original alias
+        pv.image_url AS variant_image_url,
+        pv.image_url AS image_url,
+
+        pv.count_in_stock,
+        pv.is_active AS variant_is_active,
+
+        p.id AS product_id,
+        p.name AS product_name,
+        p.slug AS product_slug,
+
+        -- Product images: Cart-compatible alias + original alias
+        p.images AS product_image_url,
+        p.images AS images
+
+      FROM wishlist_items wi
+
+      LEFT JOIN product_variants pv
+        ON wi.product_variant_id = pv.id
+
+      LEFT JOIN products p
+        ON pv.product_id = p.id
+
+      WHERE wi.id = $1
+      LIMIT 1
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [wishlistItemId]
-    );
+    const { rows } = await pool.query(query, [
+      wishlistItemId,
+    ]);
 
     return rows[0] || null;
   },
 
-
   // ==========================================
-  // GET WISHLIST ITEMS
+  // FIND ALL WISHLIST ITEMS
   // ==========================================
 
   async findItems(wishlistId) {
@@ -162,36 +178,42 @@ const Wishlist = {
         pv.size,
         pv.price,
         pv.discount_price,
-        pv.image_url,
+
+        -- Variant image: Cart-compatible alias + original alias
+        pv.image_url AS variant_image_url,
+        pv.image_url AS image_url,
+
+        pv.count_in_stock,
+        pv.is_active AS variant_is_active,
 
         p.id AS product_id,
         p.name AS product_name,
-        p.slug AS product_slug
+        p.slug AS product_slug,
+
+        -- Product images: Cart-compatible alias + original alias
+        p.images AS product_image_url,
+        p.images AS images
 
       FROM wishlist_items wi
 
-      JOIN product_variants pv
-        ON pv.id = wi.product_variant_id
+      LEFT JOIN product_variants pv
+        ON wi.product_variant_id = pv.id
 
-      JOIN products p
-        ON p.id = pv.product_id
+      LEFT JOIN products p
+        ON pv.product_id = p.id
 
       WHERE wi.wishlist_id = $1
 
       ORDER BY wi.created_at DESC
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [wishlistId]
-    );
+    const { rows } = await pool.query(query, [wishlistId]);
 
     return rows;
   },
 
-
   // ==========================================
-  // GET WISHLIST WITH ITEMS
+  // FIND WISHLIST WITH ITEMS
   // ==========================================
 
   async findWithItems(wishlistId) {
@@ -205,13 +227,12 @@ const Wishlist = {
 
     return {
       ...wishlist,
-      items
+      items,
     };
   },
 
-
   // ==========================================
-  // REMOVE ITEM
+  // REMOVE ITEM BY ID
   // ==========================================
 
   async removeItem(wishlistItemId) {
@@ -221,23 +242,18 @@ const Wishlist = {
       RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [wishlistItemId]
-    );
+    const { rows } = await pool.query(query, [
+      wishlistItemId,
+    ]);
 
     return rows[0] || null;
   },
-
 
   // ==========================================
   // REMOVE PRODUCT VARIANT
   // ==========================================
 
-  async removeProductVariant(
-    wishlistId,
-    productVariantId
-  ) {
+  async removeProductVariant(wishlistId, productVariantId) {
     const query = `
       DELETE FROM wishlist_items
       WHERE wishlist_id = $1
@@ -245,95 +261,74 @@ const Wishlist = {
       RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [
-        wishlistId,
-        productVariantId
-      ]
-    );
+    const { rows } = await pool.query(query, [
+      wishlistId,
+      productVariantId,
+    ]);
 
     return rows[0] || null;
   },
 
-
   // ==========================================
-  // CHECK IF ITEM EXISTS
+  // CHECK ITEM EXISTS
   // ==========================================
 
-  async hasItem(
-    wishlistId,
-    productVariantId
-  ) {
+  async hasItem(wishlistId, productVariantId) {
     const query = `
-      SELECT EXISTS (
-        SELECT 1
-        FROM wishlist_items
-        WHERE wishlist_id = $1
-          AND product_variant_id = $2
-      ) AS exists
+      SELECT id
+      FROM wishlist_items
+      WHERE wishlist_id = $1
+        AND product_variant_id = $2
+      LIMIT 1
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [
-        wishlistId,
-        productVariantId
-      ]
-    );
+    const { rows } = await pool.query(query, [
+      wishlistId,
+      productVariantId,
+    ]);
 
-    return rows[0].exists;
+    return rows.length > 0;
   },
-
 
   // ==========================================
   // CLEAR WISHLIST
   // ==========================================
 
   async clear(wishlistId) {
-    const query = `
-      DELETE FROM wishlist_items
-      WHERE wishlist_id = $1
-    `;
-
-    await pool.query(query, [wishlistId]);
+    await pool.query(
+      `
+        DELETE FROM wishlist_items
+        WHERE wishlist_id = $1
+      `,
+      [wishlistId]
+    );
 
     return true;
   },
-
 
   // ==========================================
   // UPDATE WISHLIST
   // ==========================================
 
-  async update(id, {
-    name,
-    isDefault
-  }) {
+  async update(id, { name, isDefault }) {
     const query = `
       UPDATE wishlists
       SET
-        name = COALESCE($1, name),
-        is_default = COALESCE($2, is_default),
+        name = COALESCE($2, name),
+        is_default = COALESCE($3, is_default),
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $3
+      WHERE id = $1
       RETURNING *
     `;
 
-    const values = [
+    const { rows } = await pool.query(query, [
+      id,
       name ?? null,
       isDefault ?? null,
-      id
-    ];
-
-    const { rows } = await pool.query(
-      query,
-      values
-    );
+    ]);
 
     return rows[0] || null;
   },
-
 
   // ==========================================
   // DELETE WISHLIST
@@ -343,17 +338,13 @@ const Wishlist = {
     const query = `
       DELETE FROM wishlists
       WHERE id = $1
-      RETURNING id
+      RETURNING *
     `;
 
-    const { rows } = await pool.query(
-      query,
-      [id]
-    );
+    const { rows } = await pool.query(query, [id]);
 
     return rows[0] || null;
-  }
-
+  },
 };
 
 export default Wishlist;

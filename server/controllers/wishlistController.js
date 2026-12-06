@@ -1,79 +1,87 @@
-// controllers/wishlistController.js
 
 import asyncHandler from "express-async-handler";
 import Wishlist from "../models/Wishlist.js";
 
-// ─────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────
+// ==========================================
+// HELPERS
+// ==========================================
 
 const getId = (value) => {
   const id = Number(value);
+
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-const handleError = (res, error, message = "Something went wrong") => {
-  console.error(error);
+const ownsWishlist = (wishlist, userId) =>
+  Number(wishlist?.user_id) === Number(userId);
 
-  // PostgreSQL foreign-key violation
+const handleError = (
+  res,
+  error,
+  message = "Something went wrong"
+) => {
+  console.error("Wishlist error:", error);
+
   if (error.code === "23503") {
     return res.status(400).json({
       message: "Invalid related resource",
     });
   }
 
-  // PostgreSQL unique violation
   if (error.code === "23505") {
     return res.status(400).json({
       message: "Resource already exists",
     });
   }
 
-  return res.status(500).json({
-    message,
-    error: error.message,
-  });
+  return res.status(500).json({ message });
 };
 
-// ─────────────────────────────────────────────
-// WISHLISTS
-// ─────────────────────────────────────────────
+// ==========================================
+// GET USER WISHLISTS
+// ==========================================
 
-// @desc    Get user's wishlists
-// @route   GET /api/wishlist
-// @access  Private
 export const getWishlists = asyncHandler(async (req, res) => {
   try {
     const wishlists = await Wishlist.findByUserId(req.user.id);
 
-    res.status(200).json(wishlists);
+    return res.status(200).json(wishlists);
   } catch (error) {
-    handleError(res, error, "Failed to fetch wishlists");
+    return handleError(res, error, "Failed to fetch wishlists");
   }
 });
 
-// @desc    Get default wishlist
-// @route   GET /api/wishlist/default
-// @access  Private
+// ==========================================
+// GET DEFAULT WISHLIST
+// Create one automatically if it doesn't exist.
+// ==========================================
+
 export const getDefaultWishlist = asyncHandler(async (req, res) => {
   try {
-    const wishlist = await Wishlist.findDefaultByUserId(req.user.id);
+    let wishlist = await Wishlist.findDefaultByUserId(req.user.id);
 
     if (!wishlist) {
-      return res.status(404).json({
-        message: "Default wishlist not found",
+      wishlist = await Wishlist.create({
+        userId: req.user.id,
+        name: "My Wishlist",
+        isDefault: true,
       });
     }
 
-    res.status(200).json(wishlist);
+    return res.status(200).json(wishlist);
   } catch (error) {
-    handleError(res, error, "Failed to fetch default wishlist");
+    return handleError(
+      res,
+      error,
+      "Failed to fetch or create default wishlist"
+    );
   }
 });
 
-// @desc    Get wishlist by ID
-// @route   GET /api/wishlist/:id
-// @access  Private
+// ==========================================
+// GET WISHLIST BY ID
+// ==========================================
+
 export const getWishlistById = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
 
@@ -92,47 +100,65 @@ export const getWishlistById = asyncHandler(async (req, res) => {
       });
     }
 
-    // Ownership check
-    if (wishlist.user_id !== req.user.id) {
+    if (!ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to access this wishlist",
       });
     }
 
-    res.status(200).json(wishlist);
+    return res.status(200).json(wishlist);
   } catch (error) {
-    handleError(res, error, "Failed to fetch wishlist");
+    return handleError(res, error, "Failed to fetch wishlist");
   }
 });
 
-// @desc    Create wishlist
-// @route   POST /api/wishlist
-// @access  Private
+// ==========================================
+// CREATE WISHLIST
+// ==========================================
+
 export const createWishlist = asyncHandler(async (req, res) => {
   const { name, isDefault = false } = req.body;
 
-  if (!name || !name.trim()) {
+  if (typeof name !== "string" || !name.trim()) {
     return res.status(400).json({
       message: "Wishlist name is required",
     });
   }
 
+  if (typeof isDefault !== "boolean") {
+    return res.status(400).json({
+      message: "isDefault must be a boolean",
+    });
+  }
+
   try {
+    // If this is the default wishlist, check whether one already exists.
+    if (isDefault) {
+      const existingDefault = await Wishlist.findDefaultByUserId(
+        req.user.id
+      );
+
+      if (existingDefault) {
+        return res.status(200).json(existingDefault);
+      }
+    }
+
     const wishlist = await Wishlist.create({
       userId: req.user.id,
       name: name.trim(),
       isDefault,
     });
 
-    res.status(201).json(wishlist);
+    return res.status(201).json(wishlist);
   } catch (error) {
-    handleError(res, error, "Failed to create wishlist");
+    return handleError(res, error, "Failed to create wishlist");
   }
 });
 
-// @desc    Update wishlist
-// @route   PUT /api/wishlist/:id
-// @access  Private
+// ==========================================
+// UPDATE WISHLIST
+// ==========================================
+
 export const updateWishlist = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
 
@@ -151,26 +177,52 @@ export const updateWishlist = asyncHandler(async (req, res) => {
       });
     }
 
-    if (wishlist.user_id !== req.user.id) {
+    if (!ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to update this wishlist",
       });
     }
 
+    if (
+      req.body.name !== undefined &&
+      (typeof req.body.name !== "string" ||
+        !req.body.name.trim())
+    ) {
+      return res.status(400).json({
+        message: "Wishlist name cannot be empty",
+      });
+    }
+
+    if (
+      req.body.isDefault !== undefined &&
+      typeof req.body.isDefault !== "boolean"
+    ) {
+      return res.status(400).json({
+        message: "isDefault must be a boolean",
+      });
+    }
+
     const updatedWishlist = await Wishlist.update(id, {
-      name: req.body.name,
-      isDefault: req.body.isDefault,
+      name:
+        typeof req.body.name === "string"
+          ? req.body.name.trim()
+          : undefined,
+      isDefault:
+        typeof req.body.isDefault === "boolean"
+          ? req.body.isDefault
+          : undefined,
     });
 
-    res.status(200).json(updatedWishlist);
+    return res.status(200).json(updatedWishlist);
   } catch (error) {
-    handleError(res, error, "Failed to update wishlist");
+    return handleError(res, error, "Failed to update wishlist");
   }
 });
 
-// @desc    Delete wishlist
-// @route   DELETE /api/wishlist/:id
-// @access  Private
+// ==========================================
+// DELETE WISHLIST
+// ==========================================
+
 export const deleteWishlist = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
 
@@ -189,14 +241,16 @@ export const deleteWishlist = asyncHandler(async (req, res) => {
       });
     }
 
-    if (wishlist.user_id !== req.user.id) {
+    if (!ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to delete this wishlist",
       });
     }
 
-    // Optional protection for the default wishlist
-    if (wishlist.is_default) {
+    if (
+      wishlist.is_default === true ||
+      wishlist.is_default === "true"
+    ) {
       return res.status(400).json({
         message: "Default wishlist cannot be deleted",
       });
@@ -204,23 +258,20 @@ export const deleteWishlist = asyncHandler(async (req, res) => {
 
     await Wishlist.delete(id);
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Wishlist deleted successfully",
     });
   } catch (error) {
-    handleError(res, error, "Failed to delete wishlist");
+    return handleError(res, error, "Failed to delete wishlist");
   }
 });
 
-// ─────────────────────────────────────────────
-// WISHLIST ITEMS
-// ─────────────────────────────────────────────
+// ==========================================
+// ADD ITEM TO WISHLIST
+// ==========================================
 
-// @desc    Add product variant to wishlist
-// @route   POST /api/wishlist/items
-// @access  Private
 export const addToWishlist = asyncHandler(async (req, res) => {
-  const { wishlistId, productVariantId, quantity } = req.body;
+  const { wishlistId, productVariantId } = req.body;
 
   const parsedWishlistId = getId(wishlistId);
   const parsedProductVariantId = getId(productVariantId);
@@ -246,27 +297,39 @@ export const addToWishlist = asyncHandler(async (req, res) => {
       });
     }
 
-    if (wishlist.user_id !== req.user.id) {
+    if (!ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to modify this wishlist",
       });
     }
 
-    const item = await Wishlist.addItem({
-      wishlistId: parsedWishlistId,
-      productVariantId: parsedProductVariantId,
-      quantity: quantity || 1,
-    });
+    const item = await Wishlist.addItem(
+      parsedWishlistId,
+      parsedProductVariantId
+    );
 
-    res.status(201).json(item);
+    // A duplicate item already exists.
+    // The frontend can reload the wishlist to synchronize its state.
+    if (!item) {
+      return res.status(200).json({
+        message: "This product is already in your wishlist",
+        alreadyExists: true,
+      });
+    }
+
+    return res.status(201).json({
+      message: "Item added to wishlist successfully",
+      item,
+    });
   } catch (error) {
-    handleError(res, error, "Failed to add item to wishlist");
+    return handleError(res, error, "Failed to add item to wishlist");
   }
 });
 
-// @desc    Get wishlist item
-// @route   GET /api/wishlist/items/:itemId
-// @access  Private
+// ==========================================
+// GET WISHLIST ITEM
+// ==========================================
+
 export const getWishlistItem = asyncHandler(async (req, res) => {
   const itemId = getId(req.params.itemId);
 
@@ -287,21 +350,22 @@ export const getWishlistItem = asyncHandler(async (req, res) => {
 
     const wishlist = await Wishlist.findById(item.wishlist_id);
 
-    if (!wishlist || wishlist.user_id !== req.user.id) {
+    if (!wishlist || !ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to access this wishlist item",
       });
     }
 
-    res.status(200).json(item);
+    return res.status(200).json(item);
   } catch (error) {
-    handleError(res, error, "Failed to fetch wishlist item");
+    return handleError(res, error, "Failed to fetch wishlist item");
   }
 });
 
-// @desc    Remove item from wishlist
-// @route   DELETE /api/wishlist/items/:itemId
-// @access  Private
+// ==========================================
+// REMOVE ITEM FROM WISHLIST
+// ==========================================
+
 export const removeFromWishlist = asyncHandler(async (req, res) => {
   const itemId = getId(req.params.itemId);
 
@@ -322,7 +386,7 @@ export const removeFromWishlist = asyncHandler(async (req, res) => {
 
     const wishlist = await Wishlist.findById(item.wishlist_id);
 
-    if (!wishlist || wishlist.user_id !== req.user.id) {
+    if (!wishlist || !ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to modify this wishlist item",
       });
@@ -330,17 +394,18 @@ export const removeFromWishlist = asyncHandler(async (req, res) => {
 
     await Wishlist.removeItem(itemId);
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Item removed from wishlist",
     });
   } catch (error) {
-    handleError(res, error, "Failed to remove wishlist item");
+    return handleError(res, error, "Failed to remove wishlist item");
   }
 });
 
-// @desc    Clear wishlist
-// @route   DELETE /api/wishlist/:id/clear
-// @access  Private
+// ==========================================
+// CLEAR WISHLIST
+// ==========================================
+
 export const clearWishlist = asyncHandler(async (req, res) => {
   const id = getId(req.params.id);
 
@@ -359,7 +424,7 @@ export const clearWishlist = asyncHandler(async (req, res) => {
       });
     }
 
-    if (wishlist.user_id !== req.user.id) {
+    if (!ownsWishlist(wishlist, req.user.id)) {
       return res.status(403).json({
         message: "Not authorized to modify this wishlist",
       });
@@ -367,10 +432,10 @@ export const clearWishlist = asyncHandler(async (req, res) => {
 
     await Wishlist.clear(id);
 
-    res.status(200).json({
+    return res.status(200).json({
       message: "Wishlist cleared successfully",
     });
   } catch (error) {
-    handleError(res, error, "Failed to clear wishlist");
+    return handleError(res, error, "Failed to clear wishlist");
   }
 });

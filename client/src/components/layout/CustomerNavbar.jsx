@@ -4,6 +4,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   Search,
   ShoppingBag,
+  Heart,
   UserRound,
   Menu,
   X,
@@ -59,6 +60,7 @@ function CustomerNavbar() {
           <NavLink to="/home" className={navLinkClass}>
             Home
           </NavLink>
+
           <NavLink to="/products" className={navLinkClass}>
             Shop
           </NavLink>
@@ -70,12 +72,14 @@ function CustomerNavbar() {
             className="flex h-11 w-[225px] items-center rounded-full border border-[#E6DED3] bg-white px-4 transition-all duration-200 focus-within:border-[#A17C50] focus-within:shadow-[0_0_0_3px_rgba(161,124,80,0.08)]"
           >
             <Search size={17} className="shrink-0 text-[#A99D90]" />
+
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search furniture..."
               className="w-full bg-transparent px-3 text-[12px] text-[#39332D] outline-none placeholder:text-[#B4AAA0]"
             />
+
             <button type="submit" aria-label="Search">
               <ArrowRight
                 size={15}
@@ -84,14 +88,27 @@ function CustomerNavbar() {
             </button>
           </form>
 
+          {/* Wishlist */}
+          <button
+            onClick={() => navigate("/wishlist")}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#39332D] transition hover:bg-[#EFE8DE] hover:text-[#A17C50]"
+            aria-label="Wishlist"
+            title="Wishlist"
+          >
+            <Heart size={21} strokeWidth={1.7} />
+          </button>
+
+          {/* Shopping Cart */}
           <button
             onClick={() => navigate("/cart")}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full text-[#39332D] transition hover:bg-[#EFE8DE] hover:text-[#A17C50]"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#39332D] transition hover:bg-[#EFE8DE] hover:text-[#A17C50]"
             aria-label="Shopping cart"
+            title="Shopping cart"
           >
             <ShoppingBag size={21} strokeWidth={1.7} />
           </button>
 
+          {/* Profile */}
           <div className="relative">
             <button
               onClick={() => setProfileOpen((prev) => !prev)}
@@ -100,9 +117,11 @@ function CustomerNavbar() {
               <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#F3EDE4] text-[#A17C50]">
                 <UserRound size={18} strokeWidth={1.8} />
               </div>
+
               <span className="max-w-[115px] truncate text-[12px] font-semibold text-[#39332D]">
                 {user?.first_name || "My Account"}
               </span>
+
               <ChevronDown
                 size={14}
                 className={`text-[#968A7D] transition-transform ${
@@ -117,6 +136,7 @@ function CustomerNavbar() {
                   <p className="truncate text-[13px] font-bold text-[#211B16]">
                     {user?.first_name} {user?.last_name}
                   </p>
+
                   <p className="mt-1 truncate text-[11px] text-[#968A7D]">
                     {user?.email}
                   </p>
@@ -129,6 +149,15 @@ function CustomerNavbar() {
                     className="block rounded-xl px-3 py-3 text-[12px] font-medium text-[#5F554B] transition hover:bg-[#F8F5EF] hover:text-[#A17C50]"
                   >
                     My Profile
+                  </Link>
+
+                  <Link
+                    to="/wishlist"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-3 text-[12px] font-medium text-[#5F554B] transition hover:bg-[#F8F5EF] hover:text-[#A17C50]"
+                  >
+                    <Heart size={15} />
+                    My Wishlist
                   </Link>
 
                   <button
@@ -144,6 +173,7 @@ function CustomerNavbar() {
           </div>
         </div>
 
+        {/* Mobile Menu Button */}
         <button
           onClick={() => setMenuOpen((prev) => !prev)}
           className="flex h-11 w-11 items-center justify-center rounded-full border border-[#E6DED3] text-[#211B16] transition hover:bg-[#EFE8DE] md:hidden"
@@ -153,6 +183,7 @@ function CustomerNavbar() {
         </button>
       </div>
 
+      {/* Mobile Navigation */}
       {menuOpen && (
         <div className="border-t border-[#EAE5DE] bg-[#F8F5EF] px-5 pb-6 pt-5 shadow-lg md:hidden">
           <form
@@ -160,12 +191,14 @@ function CustomerNavbar() {
             className="mb-6 flex h-12 items-center rounded-full border border-[#E6DED3] bg-white px-4"
           >
             <Search size={17} className="text-[#A99D90]" />
+
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search furniture..."
               className="w-full bg-transparent px-3 text-sm outline-none placeholder:text-[#B4AAA0]"
             />
+
             <button type="submit" aria-label="Search">
               <ArrowRight size={17} className="text-[#A17C50]" />
             </button>
@@ -175,6 +208,7 @@ function CustomerNavbar() {
             {[
               { to: "/home", label: "Home" },
               { to: "/products", label: "Shop" },
+              { to: "/wishlist", label: "My Wishlist" },
               { to: "/cart", label: "Shopping Cart" },
               { to: "/profile", label: "My Profile" },
             ].map((item) => (
