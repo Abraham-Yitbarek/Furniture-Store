@@ -75,8 +75,6 @@ const getShipmentFields = (body = {}) => {
 // Private - Get logged-in customer's orders
 export const getOrders = asyncHandler(async (req, res) => {
   try {
-    // IMPORTANT:
-    // The Order model defines findByUser(), not findByUserId().
     const orders = await Order.findByUser(req.user.id);
 
     return res.status(200).json(orders);
@@ -221,6 +219,12 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 
     const updatedOrder = await Order.updateStatus(id, status);
 
+    if (!updatedOrder) {
+      return res.status(400).json({
+        message: "Order status could not be updated",
+      });
+    }
+
     return res.status(200).json(updatedOrder);
   } catch (error) {
     return handleError(
@@ -260,18 +264,41 @@ export const cancelOrder = asyncHandler(async (req, res) => {
       });
     }
 
+    const currentStatus = String(order.status || "")
+      .trim()
+      .toLowerCase();
+
+    if (!["pending", "processing"].includes(currentStatus)) {
+      return res.status(400).json({
+        message: `Cannot cancel an order with status: ${order.status}`,
+      });
+    }
+
     const updatedOrder = await Order.updateStatus(
       id,
-      "cancelled"
+      "Cancelled"
     );
 
-    return res.status(200).json(updatedOrder);
+    if (!updatedOrder) {
+      return res.status(400).json({
+        message: "Order could not be cancelled",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Order cancelled successfully",
+      order: updatedOrder,
+    });
   } catch (error) {
-    return handleError(
-      res,
-      error,
-      "Failed to cancel order"
-    );
+    console.error("CANCEL ORDER ERROR:", error);
+
+    return res.status(500).json({
+      message: "Failed to cancel order",
+      error: error.message,
+      code: error.code,
+      detail: error.detail,
+      constraint: error.constraint,
+    });
   }
 });
 

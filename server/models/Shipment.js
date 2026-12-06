@@ -45,15 +45,15 @@ const Shipment = {
         notes
       )
       VALUES (
-        $1, $2, $3, $4, $5,
+        $1, $2, $3, $4::varchar, $5,
         $6,
         CASE
-          WHEN LOWER($4) IN ('shipped', 'in_transit', 'delivered')
+          WHEN LOWER($4::varchar) IN ('shipped', 'in_transit', 'delivered')
           THEN COALESCE($7, CURRENT_TIMESTAMP)
           ELSE $7
         END,
         CASE
-          WHEN LOWER($4) = 'delivered'
+          WHEN LOWER($4::varchar) = 'delivered'
           THEN COALESCE($8, CURRENT_TIMESTAMP)
           ELSE $8
         END,
@@ -177,14 +177,14 @@ const Shipment = {
       SET
         tracking_number = COALESCE($1, tracking_number),
         carrier = COALESCE($2, carrier),
-        status = COALESCE($3, status),
+        status = COALESCE($3::varchar, status),
         shipping_method = COALESCE($4, shipping_method),
         estimated_delivery_date = COALESCE($5, estimated_delivery_date),
 
         shipped_at = COALESCE(
           $6,
           CASE
-            WHEN LOWER(COALESCE($3, status))
+            WHEN LOWER(COALESCE($3::varchar, status::varchar))
               IN ('shipped', 'in_transit', 'delivered')
             THEN COALESCE(shipped_at, CURRENT_TIMESTAMP)
             ELSE shipped_at
@@ -194,7 +194,7 @@ const Shipment = {
         delivered_at = COALESCE(
           $7,
           CASE
-            WHEN LOWER(COALESCE($3, status)) = 'delivered'
+            WHEN LOWER(COALESCE($3::varchar, status::varchar)) = 'delivered'
             THEN COALESCE(delivered_at, CURRENT_TIMESTAMP)
             ELSE delivered_at
           END
@@ -247,16 +247,16 @@ const Shipment = {
     const query = `
       UPDATE shipments
       SET
-        status = $1,
+        status = $1::varchar,
 
         shipped_at = CASE
-          WHEN LOWER($1) IN ('shipped', 'in_transit', 'delivered')
+          WHEN LOWER($1::varchar) IN ('shipped', 'in_transit', 'delivered')
           THEN COALESCE(shipped_at, CURRENT_TIMESTAMP)
           ELSE shipped_at
         END,
 
         delivered_at = CASE
-          WHEN LOWER($1) = 'delivered'
+          WHEN LOWER($1::varchar) = 'delivered'
           THEN COALESCE(delivered_at, CURRENT_TIMESTAMP)
           ELSE delivered_at
         END,

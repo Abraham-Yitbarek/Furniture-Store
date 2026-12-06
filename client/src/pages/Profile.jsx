@@ -7,7 +7,9 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock3,
+  CreditCard,
   Edit3,
+  Eye,
   House,
   LoaderCircle,
   LogOut,
@@ -25,6 +27,9 @@ import {
   UserRound,
   Wallet,
   X,
+  XCircle,
+  AlertCircle,
+  Truck,
 } from "lucide-react";
 
 import CustomerNavbar from "../components/layout/CustomerNavbar.jsx";
@@ -40,7 +45,11 @@ import {
   setDefaultCustomerAddress,
 } from "../services/customerApi.js";
 
-import { getCustomerOrders } from "../services/orderApi.js";
+import {
+  getCustomerOrders,
+  getOrderById,
+  cancelOrder,
+} from "../services/orderApi.js";
 
 const emptyAddress = {
   label: "Home",
@@ -99,7 +108,7 @@ const normalizeAddress = (address = {}) => ({
 });
 
 const getOrderStatus = (status = "") => {
-  const normalized = String(status).toLowerCase();
+  const normalized = String(status).toLowerCase().replaceAll(" ", "_");
 
   if (["delivered", "completed"].includes(normalized)) {
     return {
@@ -117,7 +126,9 @@ const getOrderStatus = (status = "") => {
     };
   }
 
-  if (["shipped", "out_for_delivery"].includes(normalized)) {
+  if (
+    ["shipped", "in_transit", "out_for_delivery"].includes(normalized)
+  ) {
     return {
       label: "On its way",
       className: "bg-blue-50 text-blue-700 border-blue-100",
@@ -143,11 +154,78 @@ const getOrderStatus = (status = "") => {
 const getOrderId = (order) =>
   order?.order_number || order?.orderNumber || order?.id || "—";
 
+const getOrderDatabaseId = (order) =>
+  order?.id || order?.order_id || order?.orderId;
+
 const getOrderTotal = (order) =>
   order?.total_price ?? order?.totalPrice ?? order?.total ?? 0;
 
 const getOrderDate = (order) =>
   order?.created_at || order?.createdAt || order?.order_date;
+
+const getOrderItems = (order) =>
+  order?.items ||
+  order?.order_items ||
+  order?.orderItems ||
+  [];
+
+const getItemName = (item) =>
+  item?.product_name ||
+  item?.productName ||
+  item?.name ||
+  item?.product?.name ||
+  "Furniture item";
+
+const getItemQuantity = (item) =>
+  Number(item?.quantity || item?.qty || 1);
+
+const getItemPrice = (item) =>
+  Number(
+    item?.price ??
+      item?.unit_price ??
+      item?.unitPrice ??
+      item?.product?.price ??
+      0
+  );
+
+const getItemImage = (item) => {
+  const image =
+    item?.image ||
+    item?.image_url ||
+    item?.imageUrl ||
+    item?.product_image ||
+    item?.product?.image ||
+    item?.product?.images?.[0];
+
+  if (!image) return "";
+
+  if (image.startsWith("http")) return image;
+
+  const serverURL = (
+    import.meta.env.VITE_API_URL || "http://localhost:5000/api"
+  ).replace(/\/api\/?$/, "");
+
+  return `${serverURL}${image.startsWith("/") ? "" : "/"}${image}`;
+};
+
+const getOrderAddress = (order) =>
+  order?.shipping_address ||
+  order?.shippingAddress ||
+  order?.delivery_address ||
+  order?.deliveryAddress ||
+  order?.address ||
+  {};
+
+const getPaymentMethod = (order) =>
+  order?.payment_method ||
+  order?.paymentMethod ||
+  order?.payment?.method ||
+  "Not specified";
+
+const canCancelOrder = (status = "") =>
+  ["pending", "processing"].includes(
+    String(status).toLowerCase().replaceAll(" ", "_")
+  );
 
 function SectionHeading({ eyebrow, title, description, action }) {
   return (
@@ -445,6 +523,377 @@ function AddressModal({
   );
 }
 
+function OrderDetailsModal({
+  order,
+  loading,
+  cancelling,
+  onClose,
+  onCancel,
+}) {
+  if (!order) return null;
+
+  const items = getOrderItems(order);
+  const address = getOrderAddress(order);
+  const status = getOrderStatus(order.status);
+
+  const addressName =
+    address?.full_name ||
+    address?.fullName ||
+    address?.recipient_name ||
+    address?.recipientName ||
+    address?.name ||
+    "";
+
+  const subtotal = Number(
+    order.items_price ??
+      order.itemsPrice ??
+      order.subtotal ??
+      order.sub_total ??
+      0
+  );
+
+  const shipping = Number(
+    order.shipping_price ??
+      order.shippingPrice ??
+      order.shipping_cost ??
+      0
+  );
+
+  const tax = Number(
+    order.tax_price ??
+      order.taxPrice ??
+      order.tax ??
+      0
+  );
+
+  const total = Number(getOrderTotal(order));
+
+  return (
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-[#17120E]/70 px-4 py-6 backdrop-blur-sm"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div className="my-auto max-h-[92vh] w-full max-w-3xl overflow-hidden rounded-3xl border border-white/20 bg-[#FCFAF7] shadow-2xl">
+        <div className="relative overflow-hidden bg-[#211B16] px-6 py-7 text-white sm:px-8">
+          <div className="absolute -right-12 -top-20 h-52 w-52 rounded-full border border-white/10" />
+          <div className="absolute -right-3 -top-10 h-36 w-36 rounded-full border border-white/10" />
+
+          <div className="relative flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#C49A6C]">
+                Fernwood order details
+              </p>
+
+              <h2 className="mt-2 font-serif text-3xl">
+                Order #{getOrderId(order)}
+              </h2>
+
+              <p className="mt-2 text-xs text-white/55">
+                Placed on {formatDate(getOrderDate(order))}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={cancelling}
+              className="rounded-full border border-white/15 p-2.5 text-white/70 transition hover:bg-white/10 hover:text-white"
+              aria-label="Close order details"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div className="relative mt-5 flex flex-wrap items-center gap-3">
+            <span
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-[10px] font-semibold ${status.className}`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+              {status.label}
+            </span>
+
+            <span className="text-[10px] text-white/50">
+              Order #{getOrderId(order)}
+            </span>
+          </div>
+        </div>
+
+        <div className="max-h-[calc(92vh-190px)] overflow-y-auto p-5 sm:p-8">
+          {loading ? (
+            <div className="flex min-h-[280px] flex-col items-center justify-center text-center">
+              <LoaderCircle
+                size={32}
+                className="animate-spin text-[#8B5E3C]"
+              />
+
+              <p className="mt-4 font-serif text-xl text-[#211B16]">
+                Loading your order.
+              </p>
+
+              <p className="mt-2 text-xs text-[#94877B]">
+                Gathering your order information...
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-7">
+              <section>
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-[0.22em] text-[#A17C50]">
+                      Your selection
+                    </p>
+
+                    <h3 className="mt-1 font-serif text-2xl text-[#211B16]">
+                      Ordered items
+                    </h3>
+                  </div>
+
+                  <span className="rounded-full bg-[#F1E9DE] px-3 py-1.5 text-[10px] font-semibold text-[#805638]">
+                    {items.length} {items.length === 1 ? "Item" : "Items"}
+                  </span>
+                </div>
+
+                {items.length > 0 ? (
+                  <div className="divide-y divide-[#EEE7DE] rounded-2xl border border-[#E9E2D8] bg-white px-4">
+                    {items.map((item, index) => {
+                      const image = getItemImage(item);
+                      const quantity = getItemQuantity(item);
+                      const price = getItemPrice(item);
+
+                      return (
+                        <div
+                          key={item.id || item.product_id || index}
+                          className="flex items-center gap-4 py-4"
+                        >
+                          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#F5F0E9]">
+                            {image ? (
+                              <img
+                                src={image}
+                                alt={getItemName(item)}
+                                className="h-full w-full object-cover"
+                                onError={(event) => {
+                                  event.currentTarget.style.display = "none";
+                                }}
+                              />
+                            ) : (
+                              <Package
+                                size={25}
+                                className="text-[#A17C50]"
+                              />
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <h4 className="text-sm font-semibold text-[#30271F]">
+                              {getItemName(item)}
+                            </h4>
+
+                            <p className="mt-1 text-xs text-[#96897D]">
+                              Quantity: {quantity}
+                            </p>
+
+                            <p className="mt-2 text-xs text-[#8B5E3C]">
+                              {formatPrice(price)} each
+                            </p>
+                          </div>
+
+                          <p className="shrink-0 text-sm font-semibold text-[#30271F]">
+                            {formatPrice(price * quantity)}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-[#DED3C6] bg-white p-6 text-center text-sm text-[#8B8177]">
+                    Item information is not available for this order.
+                  </div>
+                )}
+              </section>
+
+              <section className="grid gap-5 sm:grid-cols-2">
+                <div className="rounded-2xl border border-[#E9E2D8] bg-white p-5">
+                  <div className="flex items-center gap-2 text-[#8B5E3C]">
+                    <MapPin size={17} />
+
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em]">
+                      Delivery information
+                    </p>
+                  </div>
+
+                  <div className="mt-4 space-y-2 text-sm text-[#766B60]">
+                    {addressName && (
+                      <p className="font-semibold text-[#30271F]">
+                        {addressName}
+                      </p>
+                    )}
+
+                    <p>
+                      {address?.phone ||
+                        address?.recipient_phone ||
+                        address?.recipientPhone ||
+                        ""}
+                    </p>
+
+                    <p>
+                      {[
+                        address?.address_line_1 ||
+                          address?.addressLine1 ||
+                          address?.line1 ||
+                          address?.street,
+                        address?.address_line_2 ||
+                          address?.addressLine2 ||
+                          address?.line2,
+                        address?.city,
+                        address?.region || address?.state,
+                        address?.postal_code ||
+                          address?.postalCode ||
+                          address?.zip,
+                        address?.country,
+                      ]
+                        .filter(Boolean)
+                        .join(", ") || "Address information unavailable"}
+                    </p>
+
+                    {(address?.delivery_notes ||
+                      address?.deliveryNotes) && (
+                      <p className="border-t border-[#F0EBE5] pt-3 text-xs text-[#94877B]">
+                        Delivery notes:{" "}
+                        {address.delivery_notes || address.deliveryNotes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[#E9E2D8] bg-white p-5">
+                  <div className="flex items-center gap-2 text-[#8B5E3C]">
+                    <CreditCard size={17} />
+
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em]">
+                      Payment information
+                    </p>
+                  </div>
+
+                  <p className="mt-4 text-sm font-semibold text-[#30271F]">
+                    {getPaymentMethod(order)}
+                  </p>
+
+                  <p className="mt-2 text-xs leading-5 text-[#94877B]">
+                    Payment details associated with this order.
+                  </p>
+
+                  {(order.payment_status || order.paymentStatus) && (
+                    <p className="mt-3 text-xs text-[#766B60]">
+                      Payment status:{" "}
+                      {order.payment_status || order.paymentStatus}
+                    </p>
+                  )}
+
+                  {(order.transaction_id || order.transactionId) && (
+                    <p className="mt-2 break-all text-xs text-[#94877B]">
+                      Transaction:{" "}
+                      {order.transaction_id || order.transactionId}
+                    </p>
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-[#E9E2D8] bg-white p-5 sm:p-6">
+                <div className="mb-5 flex items-center gap-2">
+                  <Wallet size={17} className="text-[#8B5E3C]" />
+
+                  <h3 className="font-serif text-xl text-[#211B16]">
+                    Order summary
+                  </h3>
+                </div>
+
+                <div className="space-y-3 text-sm">
+                  <div className="flex justify-between gap-4 text-[#81766B]">
+                    <span>Subtotal</span>
+                    <span>{formatPrice(subtotal)}</span>
+                  </div>
+
+                  <div className="flex justify-between gap-4 text-[#81766B]">
+                    <span>Shipping</span>
+                    <span>{formatPrice(shipping)}</span>
+                  </div>
+
+                  <div className="flex justify-between gap-4 text-[#81766B]">
+                    <span>Tax</span>
+                    <span>{formatPrice(tax)}</span>
+                  </div>
+
+                  <div className="flex justify-between gap-4 border-t border-[#EEE7DE] pt-4">
+                    <span className="font-semibold text-[#30271F]">
+                      Total
+                    </span>
+
+                    <span className="font-serif text-2xl font-semibold text-[#8B5E3C]">
+                      {formatPrice(total)}
+                    </span>
+                  </div>
+                </div>
+              </section>
+
+              {canCancelOrder(order.status) && (
+                <div className="flex flex-col gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle
+                      size={19}
+                      className="mt-0.5 shrink-0 text-amber-700"
+                    />
+
+                    <div>
+                      <p className="text-sm font-semibold text-amber-900">
+                        Need to cancel this order?
+                      </p>
+
+                      <p className="mt-1 text-xs leading-5 text-amber-800/75">
+                        This order is still eligible for cancellation.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onCancel}
+                    disabled={cancelling}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-3 text-[10px] font-bold uppercase tracking-[0.13em] text-red-700 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {cancelling ? (
+                      <LoaderCircle size={15} className="animate-spin" />
+                    ) : (
+                      <XCircle size={15} />
+                    )}
+
+                    Cancel order
+                  </button>
+                </div>
+              )}
+
+              {!canCancelOrder(order.status) && (
+                <div className="flex items-start gap-3 rounded-xl bg-[#F5F0E9] p-4">
+                  <Truck
+                    size={18}
+                    className="mt-0.5 shrink-0 text-[#8B5E3C]"
+                  />
+
+                  <p className="text-xs leading-5 text-[#766B60]">
+                    This order is no longer eligible for cancellation. You can
+                    continue checking its status from your order history.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Profile() {
   const { logout } = useAuth();
   const navigate = useNavigate();
@@ -464,6 +913,10 @@ export default function Profile() {
 
   const [addresses, setAddresses] = useState([]);
   const [orders, setOrders] = useState([]);
+
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [loadingOrderDetails, setLoadingOrderDetails] = useState(false);
+  const [cancellingOrder, setCancellingOrder] = useState(false);
 
   const [addressModalOpen, setAddressModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState(null);
@@ -798,6 +1251,101 @@ export default function Profile() {
     }
   };
 
+  const openOrderDetails = async (order) => {
+    const orderId = getOrderDatabaseId(order);
+
+    if (!orderId) {
+      showError("We couldn't identify this order.");
+      return;
+    }
+
+    setError("");
+    setSuccess("");
+    setLoadingOrderDetails(true);
+    setSelectedOrder({ ...order, _loading: true });
+
+    try {
+      const response = await getOrderById(orderId);
+
+      const detailedOrder =
+        response?.order ||
+        response?.data?.order ||
+        response?.data ||
+        response;
+
+      setSelectedOrder(detailedOrder);
+    } catch (err) {
+      console.error("Load order details error:", err);
+
+      setSelectedOrder(null);
+
+      showError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't load this order's details."
+      );
+    } finally {
+      setLoadingOrderDetails(false);
+    }
+  };
+
+  const closeOrderDetails = () => {
+    if (cancellingOrder) return;
+    setSelectedOrder(null);
+  };
+
+  const handleCancelOrder = async () => {
+    if (!selectedOrder) return;
+
+    const orderId = getOrderDatabaseId(selectedOrder);
+
+    if (!orderId) {
+      showError("We couldn't identify this order.");
+      return;
+    }
+
+    if (!canCancelOrder(selectedOrder.status)) {
+      showError("This order can no longer be cancelled.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this order?"
+    );
+
+    if (!confirmed) return;
+
+    setCancellingOrder(true);
+
+    try {
+      await cancelOrder(orderId);
+
+      setOrders((previous) =>
+        previous.map((order) =>
+          Number(getOrderDatabaseId(order)) === Number(orderId)
+            ? { ...order, status: "Cancelled" }
+            : order
+        )
+      );
+
+      setSelectedOrder((previous) =>
+        previous ? { ...previous, status: "Cancelled" } : null
+      );
+
+      showSuccess("Your order has been cancelled successfully.");
+    } catch (err) {
+      console.error("Cancel order error:", err);
+
+      showError(
+        err?.response?.data?.message ||
+          err?.message ||
+          "We couldn't cancel this order. Please try again."
+      );
+    } finally {
+      setCancellingOrder(false);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -876,7 +1424,7 @@ export default function Profile() {
 
                 return (
                   <div
-                    key={order.id || index}
+                    key={getOrderDatabaseId(order) || index}
                     className="flex flex-col gap-4 px-5 py-5 transition hover:bg-[#FCFAF7] sm:flex-row sm:items-center sm:justify-between sm:px-7"
                   >
                     <div className="flex items-center gap-4">
@@ -1251,103 +1799,164 @@ export default function Profile() {
     </div>
   );
 
-  const renderOrders = () => (
-    <div>
-      <SectionHeading
-        eyebrow="Your shopping history"
-        title="My orders."
-        description="Keep track of your Fernwood purchases and order status."
-      />
+  const renderOrders = () => {
+    const sortedOrders = [...orders].sort(
+      (a, b) =>
+        new Date(getOrderDate(b) || 0) -
+        new Date(getOrderDate(a) || 0)
+    );
 
-      {orders.length > 0 ? (
-        <div className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white">
-          <div className="hidden grid-cols-[1.2fr_1fr_1fr_1fr] gap-4 border-b border-[#EFE9E1] bg-[#F9F6F1] px-6 py-4 text-[9px] font-bold uppercase tracking-[0.18em] text-[#96897D] md:grid">
-            <span>Order</span>
-            <span>Date placed</span>
-            <span>Amount</span>
-            <span>Status</span>
-          </div>
-
-          <div className="divide-y divide-[#F0EBE5]">
-            {[...orders]
-              .sort(
-                (a, b) =>
-                  new Date(getOrderDate(b) || 0) -
-                  new Date(getOrderDate(a) || 0)
-              )
-              .map((order, index) => {
-                const status = getOrderStatus(order.status);
-
-                return (
-                  <div
-                    key={order.id || index}
-                    className="grid gap-4 px-5 py-5 transition hover:bg-[#FCFAF7] md:grid-cols-[1.2fr_1fr_1fr_1fr] md:items-center md:px-6"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3ECE2] text-[#8B5E3C]">
-                        <PackageCheck size={18} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold text-[#30271F]">
-                          Order #{getOrderId(order)}
-                        </p>
-                        <p className="mt-1 text-[10px] text-[#A0968B]">
-                          Fernwood order
-                        </p>
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] md:hidden">
-                        Date placed
-                      </p>
-                      <p className="text-sm text-[#6F655B]">
-                        {formatDate(getOrderDate(order))}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] md:hidden">
-                        Amount
-                      </p>
-                      <p className="text-sm font-semibold text-[#30271F]">
-                        {formatPrice(getOrderTotal(order))}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] md:hidden">
-                        Status
-                      </p>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold ${status.className}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-                        {status.label}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
-      ) : (
-        <EmptyState
-          icon={ShoppingBag}
-          title="Nothing in your order history just yet."
-          description="When you place an order, you'll be able to follow its progress and find its details here."
-          action={
-            <Link
-              to="/products"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#211B16] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#493526]"
-            >
-              Explore furniture <ArrowRight size={15} />
-            </Link>
-          }
+    return (
+      <div>
+        <SectionHeading
+          eyebrow="Your shopping history"
+          title="My orders."
+          description="Keep track of your Fernwood purchases, view order details, and follow your deliveries."
         />
-      )}
-    </div>
-  );
+
+        {orders.length > 0 ? (
+          <>
+            <div className="mb-6 grid gap-4 sm:grid-cols-3">
+              <StatCard
+                icon={Package}
+                label="Total orders"
+                value={orders.length}
+                note="Your purchases"
+              />
+
+              <StatCard
+                icon={Clock3}
+                label="In progress"
+                value={pendingOrders}
+                note="Orders being fulfilled"
+              />
+
+              <StatCard
+                icon={Wallet}
+                label="Total spent"
+                value={formatPrice(totalSpent)}
+                note="Across your orders"
+              />
+            </div>
+
+            <div className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white">
+              <div className="flex flex-col gap-2 border-b border-[#EFE9E1] bg-[#F9F6F1] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#A17C50]">
+                    Your purchases
+                  </p>
+                  <h3 className="mt-1 font-serif text-xl text-[#211B16]">
+                    Order history
+                  </h3>
+                </div>
+
+                <span className="w-fit rounded-full border border-[#E5D8C8] bg-white px-3 py-1.5 text-[10px] font-semibold text-[#8B5E3C]">
+                  {orders.length} {orders.length === 1 ? "Order" : "Orders"}
+                </span>
+              </div>
+
+              <div className="hidden grid-cols-[1.2fr_1fr_1fr_1fr_auto] gap-4 border-b border-[#EFE9E1] bg-[#FCFAF7] px-6 py-4 text-[9px] font-bold uppercase tracking-[0.15em] text-[#96897D] lg:grid">
+                <span>Order</span>
+                <span>Date placed</span>
+                <span>Amount</span>
+                <span>Status</span>
+                <span>Details</span>
+              </div>
+
+              <div className="divide-y divide-[#F0EBE5]">
+                {sortedOrders.map((order, index) => {
+                  const status = getOrderStatus(order.status);
+
+                  return (
+                    <article
+                      key={getOrderDatabaseId(order) || index}
+                      className="grid gap-4 px-5 py-5 transition hover:bg-[#FCFAF7] lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto] lg:items-center lg:px-6"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F3ECE2] text-[#8B5E3C]">
+                          <PackageCheck size={19} />
+                        </div>
+
+                        <div>
+                          <p className="text-sm font-semibold text-[#30271F]">
+                            Order #{getOrderId(order)}
+                          </p>
+
+                          <p className="mt-1 text-[10px] text-[#A0968B]">
+                            Fernwood purchase
+                          </p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] lg:hidden">
+                          Date placed
+                        </p>
+
+                        <p className="text-sm text-[#6F655B]">
+                          {formatDate(getOrderDate(order))}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] lg:hidden">
+                          Amount
+                        </p>
+
+                        <p className="text-sm font-semibold text-[#30271F]">
+                          {formatPrice(getOrderTotal(order))}
+                        </p>
+                      </div>
+
+                      <div>
+                        <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.15em] text-[#A0968B] lg:hidden">
+                          Status
+                        </p>
+
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold ${status.className}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${status.dot}`}
+                          />
+                          {status.label}
+                        </span>
+                      </div>
+
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => openOrderDetails(order)}
+                          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#DCCBB8] bg-[#F8F4EE] px-4 py-2.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#805638] transition hover:border-[#8B5E3C] hover:bg-[#211B16] hover:text-white lg:w-auto"
+                        >
+                          <Eye size={14} />
+                          View details
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            icon={ShoppingBag}
+            title="Nothing in your order history just yet."
+            description="When you place an order, you'll be able to follow its progress and find its details here."
+            action={
+              <Link
+                to="/products"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#211B16] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.14em] text-white transition hover:bg-[#493526]"
+              >
+                Explore furniture <ArrowRight size={15} />
+              </Link>
+            }
+          />
+        )}
+      </div>
+    );
+  };
 
   if (loading) {
     return (
@@ -1407,7 +2016,6 @@ export default function Profile() {
           )}
 
           <div className="grid gap-7 py-8 lg:min-h-0 lg:flex-1 lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-9 lg:overflow-hidden lg:py-8">
-            {/* Stationary sidebar with top and bottom spacing */}
             <aside className="self-stretch overflow-visible lg:flex lg:min-h-0 lg:flex-col">
               <div className="overflow-hidden rounded-2xl border border-[#E9E2D8] bg-white shadow-[0_8px_30px_rgba(53,39,25,0.035)] lg:shrink-0">
                 <div className="border-b border-[#EFE9E1] px-6 py-6">
@@ -1498,7 +2106,6 @@ export default function Profile() {
               </div>
             </aside>
 
-            {/* Independently scrollable content panel with hidden scrollbar */}
             <section
               id="profile-content-scroll"
               className="profile-content-scroll min-w-0 rounded-2xl border border-[#E9E2D8] bg-[#FFFEFC] p-5 shadow-[0_8px_30px_rgba(53,39,25,0.025)] sm:p-7 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:p-9"
@@ -1520,6 +2127,14 @@ export default function Profile() {
         onSubmit={handleAddressSubmit}
         saving={savingAddress}
         editing={Boolean(editingAddressId)}
+      />
+
+      <OrderDetailsModal
+        order={selectedOrder}
+        loading={loadingOrderDetails}
+        cancelling={cancellingOrder}
+        onClose={closeOrderDetails}
+        onCancel={handleCancelOrder}
       />
     </>
   );

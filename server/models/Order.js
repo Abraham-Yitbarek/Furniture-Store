@@ -207,7 +207,7 @@ const Order = {
   },
 
   // ============================================================
-  // Get orders for a user
+  // Get orders for a user WITH order items
   // ============================================================
   async findByUser(userId) {
     const query = `
@@ -221,7 +221,34 @@ const Order = {
       userId,
     ]);
 
-    return rows;
+    const ordersWithItems = await Promise.all(
+      rows.map(async (order) => {
+        const itemsQuery = `
+          SELECT
+            oi.id,
+            oi.product_id,
+            oi.name,
+            oi.image,
+            oi.price,
+            oi.qty
+          FROM order_items oi
+          WHERE oi.order_id = $1
+          ORDER BY oi.id
+        `;
+
+        const itemsResult = await pool.query(
+          itemsQuery,
+          [order.id]
+        );
+
+        return {
+          ...order,
+          items: itemsResult.rows,
+        };
+      })
+    );
+
+    return ordersWithItems;
   },
 
   // ============================================================
@@ -235,6 +262,30 @@ const Order = {
     `;
 
     const { rows } = await pool.query(query);
+
+    return rows;
+  },
+
+  // ============================================================
+  // Find order items
+  // ============================================================
+  async findItems(orderId) {
+    const query = `
+      SELECT
+        oi.id,
+        oi.product_id,
+        oi.name,
+        oi.image,
+        oi.price,
+        oi.qty
+      FROM order_items oi
+      WHERE oi.order_id = $1
+      ORDER BY oi.id
+    `;
+
+    const { rows } = await pool.query(query, [
+      orderId,
+    ]);
 
     return rows;
   },
@@ -262,24 +313,22 @@ const Order = {
   // Update order status
   // ============================================================
   async updateStatus(id, status) {
-    const deliveredAt =
-      status === "Delivered"
-        ? new Date()
-        : null;
-
     const query = `
       UPDATE orders
       SET
-        status = $1,
-        delivered_at = $2,
+        status = $1::varchar,
+        delivered_at = CASE
+          WHEN LOWER($1::varchar) = 'delivered'
+            THEN COALESCE(delivered_at, CURRENT_TIMESTAMP)
+          ELSE delivered_at
+        END,
         updated_at = CURRENT_TIMESTAMP
-      WHERE id = $3
+      WHERE id = $2
       RETURNING *
     `;
 
     const { rows } = await pool.query(query, [
       status,
-      deliveredAt,
       id,
     ]);
 
