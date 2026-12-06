@@ -1,5 +1,59 @@
+
 import Cart from "../models/Cart.js";
 
+// ============================================================
+// Shared validation helpers
+// ============================================================
+const isValidId = (value) =>
+  Number.isInteger(Number(value)) && Number(value) > 0;
+
+const isValidQuantity = (value) =>
+  value !== undefined &&
+  value !== null &&
+  value !== "" &&
+  Number.isInteger(Number(value)) &&
+  Number(value) >= 1;
+
+const sendCartError = (res, error, fallbackMessage) => {
+  const errors = {
+    VARIANT_NOT_FOUND: {
+      status: 404,
+      message: "Product variant not found",
+    },
+    VARIANT_INACTIVE: {
+      status: 400,
+      message: "This product variant is currently unavailable",
+    },
+    INSUFFICIENT_STOCK: {
+      status: 400,
+      message: error.message,
+    },
+    CART_ITEM_NOT_FOUND: {
+      status: 404,
+      message: "Cart item not found",
+    },
+  };
+
+  const knownError = errors[error.code];
+
+  if (knownError) {
+    return res.status(knownError.status).json({
+      success: false,
+      message: knownError.message,
+    });
+  }
+
+  console.error(fallbackMessage, error);
+
+  return res.status(500).json({
+    success: false,
+    message: fallbackMessage,
+  });
+};
+
+// ============================================================
+// Get active cart
+// ============================================================
 export const getCart = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -17,20 +71,20 @@ export const getCart = async (req, res) => {
       cart: cartWithItems,
     });
   } catch (error) {
-    console.error("Get cart error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch cart",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to fetch cart"
+    );
   }
 };
 
+// ============================================================
+// Get all carts belonging to user
+// ============================================================
 export const getUserCarts = async (req, res) => {
   try {
-    const userId = req.user.id;
-
-    const carts = await Cart.findByUserId(userId);
+    const carts = await Cart.findByUserId(req.user.id);
 
     return res.status(200).json({
       success: true,
@@ -38,20 +92,22 @@ export const getUserCarts = async (req, res) => {
       carts,
     });
   } catch (error) {
-    console.error("Get user carts error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch carts",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to fetch carts"
+    );
   }
 };
 
+// ============================================================
+// Get cart by ID
+// ============================================================
 export const getCartById = async (req, res) => {
   try {
     const cartId = Number(req.params.id);
 
-    if (!Number.isInteger(cartId) || cartId <= 0) {
+    if (!isValidId(cartId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid cart ID",
@@ -81,20 +137,20 @@ export const getCartById = async (req, res) => {
       cart: cartWithItems,
     });
   } catch (error) {
-    console.error("Get cart by ID error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch cart",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to fetch cart"
+    );
   }
 };
 
+// ============================================================
+// Create cart
+// ============================================================
 export const createCart = async (req, res) => {
   try {
-    const userId = req.user.id;
-
-    const cart = await Cart.create(userId);
+    const cart = await Cart.create(req.user.id);
 
     return res.status(201).json({
       success: true,
@@ -102,15 +158,17 @@ export const createCart = async (req, res) => {
       cart,
     });
   } catch (error) {
-    console.error("Create cart error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to create cart",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to create cart"
+    );
   }
 };
 
+// ============================================================
+// Add product variant to cart
+// ============================================================
 export const addToCart = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -118,27 +176,19 @@ export const addToCart = async (req, res) => {
     const {
       product_variant_id,
       quantity = 1,
-      unit_price,
     } = req.body;
 
-    if (!product_variant_id) {
+    if (!isValidId(product_variant_id)) {
       return res.status(400).json({
         success: false,
-        message: "Product variant ID is required",
+        message: "A valid product variant ID is required",
       });
     }
 
-    if (Number(quantity) < 1) {
+    if (!isValidQuantity(quantity)) {
       return res.status(400).json({
         success: false,
-        message: "Quantity must be at least 1",
-      });
-    }
-
-    if (unit_price === undefined || Number(unit_price) < 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Valid unit price is required",
+        message: "Quantity must be a positive whole number",
       });
     }
 
@@ -152,7 +202,6 @@ export const addToCart = async (req, res) => {
       cartId: cart.id,
       productVariantId: Number(product_variant_id),
       quantity: Number(quantity),
-      unitPrice: Number(unit_price),
     });
 
     const updatedCart = await Cart.findWithItems(cart.id);
@@ -164,27 +213,22 @@ export const addToCart = async (req, res) => {
       cart: updatedCart,
     });
   } catch (error) {
-    console.error("Add to cart error:", error);
-
-    if (error.code === "23503") {
-      return res.status(400).json({
-        success: false,
-        message: "Product variant does not exist",
-      });
-    }
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to add product to cart",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to add product to cart"
+    );
   }
 };
 
+// ============================================================
+// Get individual cart item
+// ============================================================
 export const getCartItem = async (req, res) => {
   try {
     const itemId = Number(req.params.itemId);
 
-    if (!Number.isInteger(itemId) || itemId <= 0) {
+    if (!isValidId(itemId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid cart item ID",
@@ -202,10 +246,7 @@ export const getCartItem = async (req, res) => {
 
     const cart = await Cart.findById(item.cart_id);
 
-    if (
-      !cart ||
-      Number(cart.user_id) !== Number(req.user.id)
-    ) {
+    if (!cart || Number(cart.user_id) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: "Not authorized",
@@ -217,34 +258,33 @@ export const getCartItem = async (req, res) => {
       item,
     });
   } catch (error) {
-    console.error("Get cart item error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch cart item",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to fetch cart item"
+    );
   }
 };
 
+// ============================================================
+// Update cart item quantity
+// ============================================================
 export const updateCartItem = async (req, res) => {
   try {
     const itemId = Number(req.params.itemId);
     const { quantity } = req.body;
 
-    if (!Number.isInteger(itemId) || itemId <= 0) {
+    if (!isValidId(itemId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid cart item ID",
       });
     }
 
-    if (
-      quantity === undefined ||
-      Number(quantity) < 1
-    ) {
+    if (!isValidQuantity(quantity)) {
       return res.status(400).json({
         success: false,
-        message: "Quantity must be at least 1",
+        message: "Quantity must be a positive whole number",
       });
     }
 
@@ -259,10 +299,7 @@ export const updateCartItem = async (req, res) => {
 
     const cart = await Cart.findById(existingItem.cart_id);
 
-    if (
-      !cart ||
-      Number(cart.user_id) !== Number(req.user.id)
-    ) {
+    if (!cart || Number(cart.user_id) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: "Not authorized",
@@ -283,20 +320,22 @@ export const updateCartItem = async (req, res) => {
       cart: updatedCart,
     });
   } catch (error) {
-    console.error("Update cart item error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to update cart item",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to update cart item"
+    );
   }
 };
 
+// ============================================================
+// Remove item from cart
+// ============================================================
 export const removeFromCart = async (req, res) => {
   try {
     const itemId = Number(req.params.itemId);
 
-    if (!Number.isInteger(itemId) || itemId <= 0) {
+    if (!isValidId(itemId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid cart item ID",
@@ -314,10 +353,7 @@ export const removeFromCart = async (req, res) => {
 
     const cart = await Cart.findById(existingItem.cart_id);
 
-    if (
-      !cart ||
-      Number(cart.user_id) !== Number(req.user.id)
-    ) {
+    if (!cart || Number(cart.user_id) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: "Not authorized",
@@ -334,20 +370,20 @@ export const removeFromCart = async (req, res) => {
       cart: updatedCart,
     });
   } catch (error) {
-    console.error("Remove cart item error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to remove cart item",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to remove cart item"
+    );
   }
 };
 
+// ============================================================
+// Clear active cart
+// ============================================================
 export const clearCart = async (req, res) => {
   try {
-    const userId = req.user.id;
-
-    const cart = await Cart.findActiveByUserId(userId);
+    const cart = await Cart.findActiveByUserId(req.user.id);
 
     if (!cart) {
       return res.status(404).json({
@@ -366,19 +402,28 @@ export const clearCart = async (req, res) => {
       cart: updatedCart,
     });
   } catch (error) {
-    console.error("Clear cart error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to clear cart",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to clear cart"
+    );
   }
 };
 
+// ============================================================
+// Update cart status
+// ============================================================
 export const updateCartStatus = async (req, res) => {
   try {
     const cartId = Number(req.params.id);
     const { status } = req.body;
+
+    if (!isValidId(cartId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid cart ID",
+      });
+    }
 
     const allowedStatuses = [
       "active",
@@ -389,8 +434,7 @@ export const updateCartStatus = async (req, res) => {
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({
         success: false,
-        message:
-          "Invalid status. Allowed: active, converted, abandoned",
+        message: "Invalid cart status",
       });
     }
 
@@ -403,9 +447,7 @@ export const updateCartStatus = async (req, res) => {
       });
     }
 
-    if (
-      Number(cart.user_id) !== Number(req.user.id)
-    ) {
+    if (Number(cart.user_id) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: "Not authorized",
@@ -423,20 +465,22 @@ export const updateCartStatus = async (req, res) => {
       cart: updatedCart,
     });
   } catch (error) {
-    console.error("Update cart status error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to update cart status",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to update cart status"
+    );
   }
 };
 
+// ============================================================
+// Delete cart
+// ============================================================
 export const deleteCart = async (req, res) => {
   try {
     const cartId = Number(req.params.id);
 
-    if (!Number.isInteger(cartId) || cartId <= 0) {
+    if (!isValidId(cartId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid cart ID",
@@ -452,9 +496,7 @@ export const deleteCart = async (req, res) => {
       });
     }
 
-    if (
-      Number(cart.user_id) !== Number(req.user.id)
-    ) {
+    if (Number(cart.user_id) !== Number(req.user.id)) {
       return res.status(403).json({
         success: false,
         message: "Not authorized",
@@ -469,11 +511,10 @@ export const deleteCart = async (req, res) => {
       cart: deletedCart,
     });
   } catch (error) {
-    console.error("Delete cart error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to delete cart",
-    });
+    return sendCartError(
+      res,
+      error,
+      "Failed to delete cart"
+    );
   }
 };

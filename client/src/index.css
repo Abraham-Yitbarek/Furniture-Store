@@ -1,4 +1,6 @@
 
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700&display=swap');
+
 @import "tailwindcss";
 
 :root {
@@ -20,6 +22,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+  font-family: "Inter", sans-serif;
 }
 
 button,
@@ -29,6 +32,7 @@ a {
 
 button {
   cursor: pointer;
+  font-family: "Inter", sans-serif;
 }
 
 img {
@@ -36,7 +40,27 @@ img {
   max-width: 100%;
 }
 
-/* Hide the Profile content scrollbar while keeping scrolling enabled */
+/* Premium typography for the Profile page */
+.profile-page h1,
+.profile-page h2,
+.profile-page h3,
+.profile-page h4 {
+  font-family: "Playfair Display", serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.profile-page p,
+.profile-page span,
+.profile-page label,
+.profile-page input,
+.profile-page textarea,
+.profile-page button,
+.profile-page a {
+  font-family: "Inter", sans-serif;
+}
+
+/* Hide scrollbar but preserve independent scrolling */
 .profile-content-scroll {
   scrollbar-width: none;
   -ms-overflow-style: none;
